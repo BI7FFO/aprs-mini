@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F5F2EB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_soft">#EFEBE2</color>
+    <color name="ink">#21251F</color>
+    <color name="muted">#74786D</color>
+    <color name="line">#E1DCD1</color>
+    <color name="green">#1E6B4F</color>
+    <color name="green_dark">#13503A</color>
+    <color name="green_soft">#E1EFE7</color>
+    <color name="red">#B33A34</color>
+    <color name="red_dark">#8E2B26</color>
+    <color name="red_soft">#F7E5E2</color>
+    <color name="amber">#A96B24</color>
+    <color name="amber_soft">#F6EBD8</color>
+    <color name="blue">#2D6578</color>
+    <color name="link_blue">#1565C0</color>
+    <color name="white">#FFFFFF</color>
+    <color name="transparent">#00000000</color>
+    <color name="icon_bg">#1E6B4F</color>
+</resources>

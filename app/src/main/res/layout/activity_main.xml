@@ -1,0 +1,1692 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/page_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:id="@+id/page_home"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:fillViewport="true"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp">
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.SectionTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="当前位置" />
+
+                        <TextView
+                            android:id="@+id/tv_coord_source"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_badge_gray"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?android:attr/selectableItemBackground"
+                            android:minHeight="32dp"
+                            android:paddingStart="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="4dp"
+                            android:text="未定位 ⇄"
+                            android:textColor="@color/muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="top"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    style="@style/Widget.Label"
+                                    android:layout_width="38dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="经度" />
+
+                                <EditText
+                                    android:id="@+id/et_lon"
+                                    style="@style/Widget.Input"
+                                    android:layout_width="0dp"
+                                    android:layout_height="42dp"
+                                    android:layout_weight="1"
+                                    android:fontFamily="monospace"
+                                    android:hint="120°24'15&quot; E"
+                                    android:imeOptions="actionNext"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textVisiblePassword|textNoSuggestions"
+                                    android:maxLines="1"
+                                    android:minHeight="0dp"
+                                    android:singleLine="true"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="5dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    style="@style/Widget.Label"
+                                    android:layout_width="38dp"
+                                    android:layout_height="wrap_content"
+                                    android:text="纬度" />
+
+                                <EditText
+                                    android:id="@+id/et_lat"
+                                    style="@style/Widget.Input"
+                                    android:layout_width="0dp"
+                                    android:layout_height="42dp"
+                                    android:layout_weight="1"
+                                    android:fontFamily="monospace"
+                                    android:hint="31°52'3&quot; N"
+                                    android:imeOptions="actionDone"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textVisiblePassword|textNoSuggestions"
+                                    android:maxLines="1"
+                                    android:minHeight="0dp"
+                                    android:singleLine="true"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/btn_relocate"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="wrap_content"
+                            android:layout_height="89dp"
+                            android:layout_marginStart="8dp"
+                            android:minWidth="82dp"
+                            android:text="重新定位"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="42dp"
+                            android:layout_height="wrap_content"
+                            android:text="海拔" />
+
+                        <EditText
+                            android:id="@+id/et_alt"
+                            style="@style/Widget.Input"
+                            android:layout_width="104dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:hint="未设置"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="numberDecimal|numberSigned"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="m"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tv_alt_mode"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_badge_gray"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?android:attr/selectableItemBackground"
+                            android:minHeight="32dp"
+                            android:paddingStart="9dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="9dp"
+                            android:paddingBottom="4dp"
+                            android:text="自动 ⇄"
+                            android:textColor="@color/muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="42dp"
+                            android:layout_height="wrap_content"
+                            android:text="速度" />
+
+                        <EditText
+                            android:id="@+id/et_speed"
+                            style="@style/Widget.Input"
+                            android:layout_width="76dp"
+                            android:layout_height="40dp"
+                            android:fontFamily="monospace"
+                            android:hint="0.0"
+                            android:imeOptions="actionNext"
+                            android:importantForAutofill="no"
+                            android:inputType="numberDecimal"
+                            android:maxLines="1"
+                            android:minHeight="0dp"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:text="km/h"
+                            android:textColor="@color/muted"
+                            android:textSize="11sp" />
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="32dp"
+                            android:layout_height="wrap_content"
+                            android:gravity="end"
+                            android:text="方向" />
+
+                        <EditText
+                            android:id="@+id/et_course"
+                            style="@style/Widget.Input"
+                            android:layout_width="62dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="4dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:hint="0"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="3"
+                            android:maxLines="1"
+                            android:minHeight="0dp"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="3dp"
+                            android:text="°"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="经度在上、纬度在下，支持度分秒或十进制度。点按速度或方向框会锁定该项为手动；点按海拔旁的“自动/手动 ⇄”会同时切换海拔、速度、方向三项。APRS 发送时速度会换算成节。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_always_location"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:buttonTint="@color/green"
+                        android:checked="false"
+                        android:minHeight="42dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="始终定位（发送时使用最新位置）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="勾选后应用在前台持续保持最新位置，点“发送信标”会优先使用缓存位置，不再等待一次新的定位。会增加耗电。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="36dp"
+                            android:layout_height="wrap_content"
+                            android:text="发送"
+                            android:textSize="12sp" />
+
+                        <CheckBox
+                            android:id="@+id/cb_send_alt"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:buttonTint="@color/green"
+                            android:checked="true"
+                            android:minHeight="40dp"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp"
+                            android:text="海拔"
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
+
+                        <CheckBox
+                            android:id="@+id/cb_send_motion"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.2"
+                            android:buttonTint="@color/green"
+                            android:checked="true"
+                            android:minHeight="40dp"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp"
+                            android:text="速度/方向"
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="取消勾选的项目不会主动获取，也不会写入 APRS 报文。速度与方向共用一个开关，一起发或一起不发。" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.SectionTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="传递路径" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:text="目标（TOCALL）"
+                            android:textColor="@color/muted"
+                            android:textSize="11sp" />
+
+                        <EditText
+                            android:id="@+id/et_dest"
+                            android:layout_width="78dp"
+                            android:layout_height="32dp"
+                            android:background="@drawable/bg_input"
+                            android:fontFamily="monospace"
+                            android:gravity="center_vertical"
+                            android:hint="RSMINI"
+                            android:importantForAutofill="no"
+                            android:inputType="textCapCharacters"
+                            android:maxLength="6"
+                            android:maxLines="1"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:text="RSMINI"
+                            android:textColor="@color/ink"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/et_path"
+                            style="@style/Widget.Input"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:fontFamily="monospace"
+                            android:hint="TCPIP*"
+                            android:importantForAutofill="no"
+                            android:inputType="textVisiblePassword|textNoSuggestions"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/btn_restore_path"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="8dp"
+                            android:minWidth="86dp"
+                            android:text="恢复默认"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="路径栏填 TCPIP*、WIDE 等普通段；删掉 TCPIP* 即不带网络标记。q 构造单独在下方设置。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_q_auto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:buttonTint="@color/green"
+                        android:checked="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="q 构造自动（推荐）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="60dp"
+                            android:layout_height="wrap_content"
+                            android:text="q 类型" />
+
+                        <TextView
+                            android:id="@+id/tv_q_construct"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_input"
+                            android:clickable="true"
+                            android:ellipsize="end"
+                            android:enabled="false"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center_vertical"
+                            android:maxLines="1"
+                            android:paddingStart="13dp"
+                            android:paddingEnd="13dp"
+                            android:text="qAC · 已验证普通 TCP 客户端  ▾"
+                            android:textColor="@color/muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_q_note"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="q 构造通常由服务器追加。手动选择可能被服务器覆盖、改写或丢弃，建议保持自动。手动模式会把“q 类型,你的呼号”附在路径末尾。" />
+
+                    <TextView
+                        android:id="@+id/tv_full_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:maxLines="2"
+                        android:paddingTop="4dp"
+                        android:text="完整头部：—  ⓘ"
+                        android:textColor="@color/muted"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.SectionTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="附加消息" />
+
+                        <TextView
+                            android:id="@+id/tv_msg_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0 B"
+                            android:textColor="@color/muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <EditText
+                        android:id="@+id/et_comment"
+                        style="@style/Widget.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="top|start"
+                        android:hint="例如：守听 438.500 MHz，QTH 湖南"
+                        android:importantForAutofill="no"
+                        android:inputType="textCapSentences|textMultiLine"
+                        android:maxLines="4"
+                        android:minLines="2"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="支持中文，按 UTF-8 发送；为兼容 AX.25 限制在约 120 字节。" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_status"
+                    android:lineSpacingExtra="3dp"
+                    android:padding="12dp"
+                    android:text="尚未发送。首次使用请先在“设置”中填写呼号。"
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
+                </LinearLayout>
+            </ScrollView>
+
+            <TextView
+                android:id="@+id/btn_send"
+                style="@style/Widget.ActionPrimary"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginStart="18dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginEnd="18dp"
+                android:layout_marginBottom="10dp"
+                android:text="发送信标" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/page_timer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="18dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="18dp">
+
+                <TextView
+                    android:id="@+id/btn_timer_toggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="76dp"
+                    android:background="@drawable/bg_timer_off"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="定时发送关"
+                    android:textColor="@color/white"
+                    android:textSize="20sp" />
+
+                <TextView
+                    android:id="@+id/tv_timer_summary"
+                    style="@style/Widget.Helper"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="当前未运行。开启后会在通知栏常驻，并按照设定间隔发送位置信标。" />
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="发送间隔" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/et_interval"
+                            style="@style/Widget.Input"
+                            android:layout_width="112dp"
+                            android:layout_height="48dp"
+                            android:fontFamily="monospace"
+                            android:hint="60"
+                            android:importantForAutofill="no"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:text="60"
+                            android:textSize="17sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:text="秒 / m / h"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="默认 60 秒。纯数字按秒；m 为分钟、h 为小时，大小写均可；其他字母不识别，s 可省略。建议不少于 60 秒，最少 10 秒。" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <CheckBox
+                        android:id="@+id/cb_reduce"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/green"
+                        android:fontFamily="sans-serif-medium"
+                        android:minHeight="48dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="停止时降低发送频率"
+                        android:textColor="@color/ink"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="勾选后，定时器发现位置没有明显变化时会跳过本次发送；下面两个输入框会被激活。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="跳过信标数" />
+
+                        <EditText
+                            android:id="@+id/et_skip_count"
+                            style="@style/Widget.Input"
+                            android:layout_width="82dp"
+                            android:layout_height="42dp"
+                            android:enabled="false"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="3"
+                            android:maxLines="1"
+                            android:text="2"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="次"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:text="设为 2、间隔 1m 时：t=0 发送；t=1 未移动则跳过；t=2 未移动再跳过；t=3 即使未移动也发送，并重新计数。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="移动检测阈值" />
+
+                        <EditText
+                            android:id="@+id/et_move_threshold"
+                            style="@style/Widget.Input"
+                            android:layout_width="82dp"
+                            android:layout_height="42dp"
+                            android:enabled="false"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="3"
+                            android:maxLines="1"
+                            android:text="50"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="m"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:text="比较对象永远是最后一次实际成功发送时的坐标；被跳过的周期不会刷新它。因此持续缓慢移动只要累计超过阈值也会发送。范围 1–500 m。" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="运行状态" />
+
+                    <TextView
+                        android:id="@+id/tv_timer_state"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:text="未运行"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_next_send"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="下次发送：—"
+                        android:textColor="@color/muted"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/tv_timer_last"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="上次结果：—"
+                        android:textColor="@color/muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/Widget.Helper"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="提示：请在系统设置中关闭本应用的电池优化，并允许“闹钟和提醒”，否则深度睡眠时定时可能被延迟。" />
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/page_records"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="18dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="18dp">
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="收信记录" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="音频收到并成功解析的 APRS 信号都会记录；网络只记录收信人精确等于本机呼号-SSID 的定向消息。" />
+
+                    <TextView
+                        android:id="@+id/btn_clear_records"
+                        style="@style/Widget.ActionLight"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="5dp"
+                        android:text="清空记录"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/records_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/page_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="18dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="18dp">
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="身份" />
+
+                    <TextView
+                        style="@style/Widget.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="呼号" />
+
+                    <EditText
+                        android:id="@+id/et_callsign"
+                        style="@style/Widget.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="monospace"
+                        android:hint="例如 BG4MXH"
+                        android:importantForAutofill="no"
+                        android:inputType="textCapCharacters"
+                        android:maxLength="7"
+                        android:maxLines="1"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="只填字母和数字，不要带 -SSID。呼号 + SSID 总长不超过 9 个字符。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="11dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="52dp"
+                            android:layout_height="wrap_content"
+                            android:text="SSID" />
+
+                        <Spinner
+                            android:id="@+id/sp_ssid"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_input"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:spinnerMode="dialog" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_ssid_note"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="常用：0 主站（固定台）· 5 其他网络（网络发送常用）· 7 手持台 · 8 船舶 · 9 移动台 · 10 APRS-IS 网关 · 13 气象站" />
+
+                    <TextView
+                        android:id="@+id/tv_ssid_list_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp"
+                        android:text="查看完整 SSID 规范列表 →"
+                        android:textColor="@color/green"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        style="@style/Widget.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="APRS 图标" />
+
+                    <TextView
+                        android:id="@+id/btn_icon"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_input"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:fontFamily="monospace"
+                        android:gravity="center_vertical"
+                        android:maxLines="1"
+                        android:paddingStart="13dp"
+                        android:paddingEnd="13dp"
+                        android:text="/[  Jogger  人员                              ▾"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_passcode"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="11dp"
+                        android:text="APRS-IS 验证码：—（按呼号自动计算）" />
+
+                    <TextView
+                        android:id="@+id/tv_identity_preview"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="尚未设置呼号"
+                        android:textColor="@color/green"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="使用方式" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="可同时选择网络和音频，但至少保留一个。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_use_network"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/green"
+                        android:checked="false"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="网络（APRS-IS）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <CheckBox
+                        android:id="@+id/cb_use_audio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/green"
+                        android:checked="true"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="音频（AFSK 1200）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <CheckBox
+                        android:id="@+id/cb_accept_other_ssid"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/green"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="接收本呼号其他设备消息"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="默认只收收信人精确等于本机呼号-SSID 的网络定向消息；勾选后，同呼号不同 SSID 也收。音频记录不受影响。" />
+
+                    <TextView
+                        android:id="@+id/tv_network_status"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="网络接收未启用。" />
+
+                    <LinearLayout
+                        android:id="@+id/audio_precarrier_block"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="92dp"
+                            android:layout_height="wrap_content"
+                            android:text="预载波长度" />
+
+                        <EditText
+                            android:id="@+id/et_precarrier"
+                            style="@style/Widget.Input"
+                            android:layout_width="94dp"
+                            android:layout_height="44dp"
+                            android:fontFamily="monospace"
+                            android:hint="300"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="3"
+                            android:maxLines="1"
+                            android:text="300"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="ms"
+                            android:textColor="@color/muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="默认 300 ms，范围 0–900 ms。预载波用于给接收端留出同步时间。" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/audio_parse_block"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                    <CheckBox
+                        android:id="@+id/cb_audio_parse"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:buttonTint="@color/green"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="启用音频解析（后台占用麦克风）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_level_label"
+                        style="@style/Widget.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="麦克风电平（仅音频接收解析）" />
+
+                    <com.dsh.aprsmini.LevelMeterView
+                        android:id="@+id/level_meter"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="5dp" />
+
+                    <TextView
+                        android:id="@+id/tv_mic_status"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="麦克风未授权；音频仍可发送，只是无法解析接收。" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="APRS-IS 连接" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="52dp"
+                            android:layout_height="wrap_content"
+                            android:text="服务器" />
+
+                        <EditText
+                            android:id="@+id/et_server"
+                            style="@style/Widget.Input"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_weight="1"
+                            android:fontFamily="monospace"
+                            android:hint="rotate.aprs2.net"
+                            android:importantForAutofill="no"
+                            android:inputType="textUri"
+                            android:maxLines="1"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="52dp"
+                            android:layout_height="wrap_content"
+                            android:text="端口" />
+
+                        <EditText
+                            android:id="@+id/et_port"
+                            style="@style/Widget.Input"
+                            android:layout_width="104dp"
+                            android:layout_height="46dp"
+                            android:fontFamily="monospace"
+                            android:hint="14580"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="5"
+                            android:maxLines="1"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_test_server"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="测试连接"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btn_restore_server"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="恢复默认"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_test_status"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:text="尚未测试。测试只验证登录，不会发送信标。" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="每次发送会临时连接服务器，验证 APRS-IS 登录后发送一个 TNC2 格式分组，然后断开。默认端口 14580。" />
+
+                    <TextView
+                        style="@style/Widget.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="13dp"
+                        android:text="完整路径示例（同类格式）" />
+
+                    <TextView
+                        android:id="@+id/tv_path_examples"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_status"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="monospace"
+                        android:lineSpacingExtra="3dp"
+                        android:padding="11dp"
+                        android:text="加载示例…"
+                        android:textColor="@color/ink"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="点示例框可选用目标与路径；源呼号始终取自上面的设置，不使用示例里的呼号。" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="位置隐私" />
+
+                    <CheckBox
+                        android:id="@+id/cb_fuzzy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:buttonTint="@color/green"
+                        android:fontFamily="sans-serif-medium"
+                        android:minHeight="48dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="发送时模糊坐标"
+                        android:textColor="@color/ink"
+                        android:textSize="15sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="模糊半径" />
+
+                        <EditText
+                            android:id="@+id/et_fuzzy_radius"
+                            style="@style/Widget.Input"
+                            android:layout_width="92dp"
+                            android:layout_height="42dp"
+                            android:enabled="false"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="6"
+                            android:maxLines="1"
+                            android:text="500"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="m"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="开启后，只改动实际发送到 APRS-IS 的坐标：在半径内按均匀圆盘随机取点。界面显示的仍是真实坐标，移动检测也使用真实坐标。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_online_alt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:buttonTint="@color/green"
+                        android:checked="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="GPS 无海拔时在线查询"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="使用 Open-Meteo 高程服务，仅在未手动锁定海拔且 GPS/NMEA/气压计均未提供海拔时查询。支持气压计的机型会自动用气压计补充；开启模糊定位时会用模糊后的坐标查询。" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="后台与系统" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:text="定时发送由前台服务自行计时并持有唤醒锁。建议关闭电池优化、授予精确定位和通知权限，并把位置权限设为“始终允许”。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_battery_opt"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="关闭电池优化"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btn_app_battery"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="应用电池设置"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_location_settings"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="系统定位设置"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btn_precise"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="请求精确定位"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btn_background_location"
+                        style="@style/Widget.ActionLight"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="8dp"
+                        android:text="始终允许定位（后台定时需要）"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_notification"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:text="通知权限"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_permission_status"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:text="正在检查权限…" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Widget.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="关于" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="APRS 迷你信标 1.0.0 · APRS Mini"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="作者：BI7FFO · DeepSeek Harness"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="由 DeepSeek Harness 编写，功能经人工测试。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="开源协议：" />
+
+                        <TextView
+                            android:id="@+id/tv_gpl"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingStart="2dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="6dp"
+                            android:paddingBottom="4dp"
+                            android:text="GPL-3.0"
+                            android:textColor="@color/link_blue"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="纯原生 Java，无第三方库、无地图、无后台定位监听。源呼号始终使用设置中的呼号。" />
+
+                    <TextView
+                        android:id="@+id/tv_legal_notice"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:linksClickable="true"
+                        android:text="APRS 是业余无线电服务。请使用自己的合法呼号，并遵守当地无线电管理与 APRS-IS 使用规范。" />
+                </LinearLayout>
+
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/nav_bar"
+        android:layout_width="match_parent"
+        android:layout_height="66dp"
+        android:background="@color/surface"
+        android:elevation="10dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="7dp">
+
+        <TextView
+            android:id="@+id/btn_nav_home"
+            style="@style/Widget.NavItem"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nav_selected"
+            android:text="主页"
+            android:textColor="@color/green" />
+
+        <TextView
+            android:id="@+id/btn_nav_timer"
+            style="@style/Widget.NavItem"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="定时"
+            android:textColor="@color/muted" />
+
+        <TextView
+            android:id="@+id/btn_nav_records"
+            style="@style/Widget.NavItem"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="记录"
+            android:textColor="@color/muted" />
+
+        <TextView
+            android:id="@+id/btn_nav_settings"
+            style="@style/Widget.NavItem"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="设置"
+            android:textColor="@color/muted" />
+    </LinearLayout>
+
+</LinearLayout>

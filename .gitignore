@@ -1,0 +1,24 @@
+# Build outputs
+/build/
+/dist/
+/app/build/
+*.apk
+*.aab
+
+# Signing material: never commit private keys
+/keystore/
+*.jks
+*.keystore
+*.p12
+
+# Local config / IDE
+local.properties
+.idea/
+.gradle/
+*.iml
+
+# Logs and temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
