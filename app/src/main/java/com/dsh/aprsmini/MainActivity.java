@@ -2041,7 +2041,7 @@ public class MainActivity extends Activity {
     }
 
     private static final String SSID_NOTE_DEFAULT =
-            "最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示完全不带 SSID（显示 CALL，不补 -0）；填 0 才是显式 CALL-0。";
+            "最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示不带SSID，仅显示呼号；填 0 才是显式 CALL-0。";
 
     private void applySsidConstraints() {
         String ssid = Prefs.ssidText(p);
@@ -2056,7 +2056,7 @@ public class MainActivity extends Activity {
             cbUseAudio.setEnabled(false);
             updateAudioControls(false);
             tvSsidNote.setText(ssid.isEmpty()
-                    ? "空 SSID 表示完全不带后缀，仅支持网络方式（AX.25 无法区分空 SSID 与显式 0）；已自动关闭音频并开启网络。"
+                    ? "空 SSID 表示不带SSID，仅显示呼号，仅支持网络方式；已自动关闭音频并开启网络。"
                     : "字母或非 0–15 的 SSID 仅支持网络方式；已自动关闭音频并开启网络。");
             tvSsidNote.setTextColor(getColor(R.color.amber));
         } else {

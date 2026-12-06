@@ -1004,7 +1004,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示完全不带 SSID（显示 CALL，不补 -0）；填 0 才是显式 CALL-0。" />
+                        android:text="最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示不带SSID，仅显示呼号；填 0 才是显式 CALL-0。" />
 
                     <TextView
                         android:id="@+id/tv_ssid_list_link"
