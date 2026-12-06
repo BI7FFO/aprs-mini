@@ -2,7 +2,7 @@
 
 一个面向 Android 的轻量 APRS-IS 位置信标工具，英文名 **APRS Mini**，默认 TOCALL 为 **RSMINI**。纯原生 Java，无 AndroidX、无第三方库、无地图、无后台连续定位。
 
-- 安装包：`dist/APRS-Mini-1.0.0.apk`
+- 安装包：`dist/APRS-Mini-1.1.0.apk`
 - 包名：`com.dsh.aprsmini`
 - 大小：约 202 KB
 - 最低系统：Android 6.0（API 23）
@@ -12,12 +12,12 @@
 
 ### 安装
 
-从 [GitHub Releases](https://github.com/Liuli-Lumine/aprs-mini/releases) 下载 APK 安装；本地构建产物是 `dist/APRS-Mini-1.0.0.apk`。
+从 [GitHub Releases](https://github.com/Liuli-Lumine/aprs-mini/releases) 下载 APK 安装；本地构建产物是 `dist/APRS-Mini-1.1.0.apk`。
 
 也可以用 adb：
 
 ```powershell
-adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
+adb install -r --no-incremental dist\APRS-Mini-1.1.0.apk
 ```
 
 ### 首次使用
@@ -167,9 +167,14 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
   - 输入框最多 2 个字符，只允许字母或数字，保存时自动转大写。
   - **0–15 数字**：音频和网络都可用。
   - **带字母或 16–99**：仅支持 APRS-IS 网络；点“保存”后会自动关闭音频、勾选网络，并在下方提示。
-  - **留空**：表示不带 SSID，仅显示呼号，不会补 `-0`；由于 AX.25 没有“无 SSID”表示，留空也仅支持网络。
-  - **填 0**：才会显式生成 `呼号-0`，并可用音频。
+  - **留空**：表示不带 SSID，仅显示呼号，仅支持网络。
 - 字母 SSID（如 `-R`、`-Y`）没有统一的 APRS 规范含义，只是 APRS-IS 互联网侧标识，不能用于 AX.25 射频音频。
+
+#### SSID 与音频限制（技术说明）
+
+- 音频 AFSK 使用 AX.25 地址，SSID 字段只有 4 bit，只能是数字 0–15。
+- 因此音频只支持 0–15 数字 SSID；字母 SSID、16–99 和空 SSID 都不支持音频，应用会把音频勾选框和文字置灰、禁止勾选。
+- 空 SSID 在 APRS-IS 侧是合法的：源呼号和登录都写完整呼号，不带 `-0`。但 AX.25 地址没有“无 SSID”的独立表示，空值只能落成 SSID 字段 0，无法和数字 0 区分，所以空 SSID 只允许网络方式。
 - 使用方式：网络 / 音频，至少一个。网络只接收发给本机精确 `呼号-SSID` 的定向消息。
 - 音频预载波 0–900 ms，默认 300；麦克风电平表与解析状态。
 - 权限：定位、后台定位、通知；音频解析另需 `RECORD_AUDIO` 和 `FOREGROUND_SERVICE_MICROPHONE`。
@@ -187,7 +192,7 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
   - 13 气象站
   - 14 卡车司机
   - 15 一般附加站
-- 字母 SSID 和不带 SSID 不属于上面的数字惯例：字母 SSID 无固定规范；不带 SSID 只用于 APRS-IS 网络，音频必须显式填 0–15。
+- 字母 SSID 和不带 SSID 不属于上面的数字惯例：字母 SSID 无固定规范；不带 SSID 只用于 APRS-IS 网络。
 - APRS-IS 服务器与端口，默认 `rotate.aprs2.net:14580`；提供“测试连接”（只验证登录，不发信标）与恢复默认。
 - 自动计算并显示 APRS-IS 验证码；使用标准 passcode 算法，SSID 不参与计算。
 - 本机模糊定位：发送时在指定半径内均匀随机取点。界面坐标和移动检测仍使用真实坐标。在线海拔查询也会使用模糊后的坐标。
@@ -255,7 +260,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 输出：
 
 ```text
-dist/APRS-Mini-1.0.0.apk
+dist/APRS-Mini-1.1.0.apk
 ```
 
 脚本在遇到非 ASCII 工程路径时会先复制到临时英文目录构建，以绕开 aapt2 对中文路径的限制。

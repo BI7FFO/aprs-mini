@@ -773,6 +773,14 @@ public class MainActivity extends Activity {
             if (suppress) {
                 return;
             }
+            if (!AprsPacket.isAudioCompatibleSsid(Prefs.ssidText(p))) {
+                if (!isChecked) {
+                    suppress = true;
+                    cbUseNetwork.setChecked(true);
+                    suppress = false;
+                }
+                return;
+            }
             if (!cbUseNetwork.isChecked() && !cbUseAudio.isChecked()) {
                 suppress = true;
                 cbUseAudio.setChecked(true);
@@ -2041,7 +2049,23 @@ public class MainActivity extends Activity {
     }
 
     private static final String SSID_NOTE_DEFAULT =
-            "最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示不带SSID，仅显示呼号；填 0 才是显式 CALL-0。";
+            "最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示不带SSID，仅显示呼号。";
+
+    private void setAudioOptionAvailable(boolean available) {
+        cbUseAudio.setEnabled(available);
+        cbUseAudio.setAlpha(available ? 1f : 0.4f);
+        cbUseAudio.setTextColor(getColor(available ? R.color.ink : R.color.muted));
+    }
+
+    private void setNetworkOptionLocked(boolean locked) {
+        // Keep it visually normal (enabled, full color) but make the checkbox
+        // effectively unclickable when audio is not an option.
+        cbUseNetwork.setEnabled(true);
+        cbUseNetwork.setAlpha(1f);
+        cbUseNetwork.setTextColor(getColor(R.color.ink));
+        cbUseNetwork.setClickable(!locked);
+        cbUseNetwork.setFocusable(!locked);
+    }
 
     private void applySsidConstraints() {
         String ssid = Prefs.ssidText(p);
@@ -2053,14 +2077,16 @@ public class MainActivity extends Activity {
             cbUseNetwork.setChecked(true);
             Prefs.putBool(p, Prefs.USE_AUDIO, false);
             Prefs.putBool(p, Prefs.USE_NETWORK, true);
-            cbUseAudio.setEnabled(false);
+            setAudioOptionAvailable(false);
+            setNetworkOptionLocked(true);
             updateAudioControls(false);
             tvSsidNote.setText(ssid.isEmpty()
                     ? "空 SSID 表示不带SSID，仅显示呼号，仅支持网络方式；已自动关闭音频并开启网络。"
                     : "字母或非 0–15 的 SSID 仅支持网络方式；已自动关闭音频并开启网络。");
             tvSsidNote.setTextColor(getColor(R.color.amber));
         } else {
-            cbUseAudio.setEnabled(true);
+            setAudioOptionAvailable(true);
+            setNetworkOptionLocked(false);
             tvSsidNote.setText(SSID_NOTE_DEFAULT);
             tvSsidNote.setTextColor(getColor(R.color.muted));
         }
@@ -2091,7 +2117,7 @@ public class MainActivity extends Activity {
         startReceiversIfNeeded();
         updateIdentityPreview();
         if (raw.isEmpty()) {
-            Toast.makeText(this, "空 SSID 仅支持网络方式，已关闭音频并开启网络；填 0 才是显式 SSID 0",
+            Toast.makeText(this, "空 SSID 表示不带SSID、仅显示呼号，仅支持网络方式；已关闭音频并开启网络",
                     Toast.LENGTH_LONG).show();
         } else if (!AprsPacket.isAudioCompatibleSsid(raw)) {
             Toast.makeText(this, "字母或非 0–15 的 SSID 仅支持网络方式，已关闭音频并开启网络",
