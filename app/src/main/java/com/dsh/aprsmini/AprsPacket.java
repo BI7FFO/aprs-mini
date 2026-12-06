@@ -33,16 +33,55 @@ public final class AprsPacket {
         return c.matches("[A-Z0-9]{1,7}");
     }
 
-    public static boolean isValidSource(String base, int ssid) {
-        String c = normalizeCallsign(base);
-        if (!isValidCallsign(c) || ssid < 0 || ssid > 15) {
+    public static String normalizeSsid(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.trim().toUpperCase(Locale.US);
+    }
+
+    public static boolean isValidSsid(String ssid) {
+        String s = normalizeSsid(ssid);
+        return s.isEmpty() || s.matches("[A-Z0-9]{1,2}");
+    }
+
+    /**
+     * Empty means no textual SSID at all (source stays CALL, never CALL-0).
+     * AX.25 has no separate "absent" bit: an empty SSID would have to be
+     * encoded as field 0, indistinguishable from an explicit -0. Therefore
+     * empty and alphanumeric SSIDs are APRS-IS-only; only explicit 0..15 can
+     * be sent over audio.
+     */
+    public static boolean isAudioCompatibleSsid(String ssid) {
+        String s = normalizeSsid(ssid);
+        if (s.isEmpty() || !s.matches("\\d{1,2}")) {
             return false;
         }
-        return (c + "-" + ssid).length() <= 9;
+        int value = Integer.parseInt(s);
+        return value >= 0 && value <= 15;
+    }
+
+    public static boolean isValidSource(String base, String ssid) {
+        String c = normalizeCallsign(base);
+        String s = normalizeSsid(ssid);
+        if (!isValidCallsign(c) || !isValidSsid(s)) {
+            return false;
+        }
+        return source(c, s).length() <= 9;
+    }
+
+    public static String source(String base, String ssid) {
+        String s = normalizeSsid(ssid);
+        String c = normalizeCallsign(base);
+        return s.isEmpty() ? c : c + "-" + s;
+    }
+
+    public static boolean isValidSource(String base, int ssid) {
+        return isValidSource(base, String.valueOf(ssid));
     }
 
     public static String source(String base, int ssid) {
-        return normalizeCallsign(base) + "-" + ssid;
+        return source(base, String.valueOf(ssid));
     }
 
     /** Standard APRS-IS passcode hash. */
@@ -309,7 +348,7 @@ public final class AprsPacket {
         return tnc2(source, DESTINATION, path, info);
     }
 
-    public static String packet(String baseCall, int ssid, String destination, String path,
+    public static String packet(String baseCall, String ssid, String destination, String path,
                                 double lat, double lon, char table, char symbol,
                                 double altMeters, String comment) {
         String info = positionInfo(lat, lon, table, symbol, altMeters, comment);
@@ -318,6 +357,13 @@ public final class AprsPacket {
 
     public static String packet(String baseCall, int ssid, String destination, String path,
                                 double lat, double lon, char table, char symbol,
+                                double altMeters, String comment) {
+        return packet(baseCall, String.valueOf(ssid), destination, path, lat, lon,
+                table, symbol, altMeters, comment);
+    }
+
+    public static String packet(String baseCall, String ssid, String destination, String path,
+                                double lat, double lon, char table, char symbol,
                                 double altMeters, String comment, boolean includeMotion,
                                 int course, int speedKnots) {
         String info = positionInfo(lat, lon, table, symbol, altMeters, comment,
@@ -325,10 +371,24 @@ public final class AprsPacket {
         return tnc2(source(baseCall, ssid), destination, path, info);
     }
 
-    public static String packet(String baseCall, int ssid, String path, double lat, double lon,
+    public static String packet(String baseCall, int ssid, String destination, String path,
+                                double lat, double lon, char table, char symbol,
+                                double altMeters, String comment, boolean includeMotion,
+                                int course, int speedKnots) {
+        return packet(baseCall, String.valueOf(ssid), destination, path, lat, lon,
+                table, symbol, altMeters, comment, includeMotion, course, speedKnots);
+    }
+
+    public static String packet(String baseCall, String ssid, String path, double lat, double lon,
                                 char table, char symbol, double altMeters, String comment) {
         return packet(baseCall, ssid, DESTINATION, path, lat, lon, table, symbol,
                 altMeters, comment);
+    }
+
+    public static String packet(String baseCall, int ssid, String path, double lat, double lon,
+                                char table, char symbol, double altMeters, String comment) {
+        return packet(baseCall, String.valueOf(ssid), DESTINATION, path, lat, lon,
+                table, symbol, altMeters, comment);
     }
 
     /** Uniform random point inside a circle of radiusMeters around the input. */

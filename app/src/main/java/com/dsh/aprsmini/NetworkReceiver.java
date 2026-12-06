@@ -75,8 +75,8 @@ public final class NetworkReceiver {
                 sleep(5000);
                 continue;
             }
-            int ownSsid = Prefs.ssid(p);
-            String own = ownSsid == 0 ? call : AprsPacket.source(call, ownSsid);
+            String ownSsid = AprsPacket.normalizeSsid(Prefs.ssidText(p));
+            String own = AprsPacket.source(call, ownSsid);
             // Login as the station's own CALL-SSID. APRS-IS delivers directed
             // messages addressed to the login callsign by default; using a
             // different -14/-15 login caused messages to CALL-SSID to be missed

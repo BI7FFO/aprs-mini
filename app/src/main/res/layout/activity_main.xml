@@ -973,15 +973,29 @@
                             android:layout_height="wrap_content"
                             android:text="SSID" />
 
-                        <Spinner
-                            android:id="@+id/sp_ssid"
+                        <EditText
+                            android:id="@+id/et_ssid"
+                            style="@style/Widget.Input"
                             android:layout_width="0dp"
                             android:layout_height="48dp"
                             android:layout_weight="1"
-                            android:background="@drawable/bg_input"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:spinnerMode="dialog" />
+                            android:digits="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+                            android:hint="推荐 5"
+                            android:textColorHint="@color/muted"
+                            android:importantForAutofill="no"
+                            android:inputType="textCapCharacters"
+                            android:maxLength="2"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/btn_save_ssid"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="62dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="8dp"
+                            android:text="保存"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
                     <TextView
@@ -990,7 +1004,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="常用：0 主站（固定台）· 5 其他网络（网络发送常用）· 7 手持台 · 8 船舶 · 9 移动台 · 10 APRS-IS 网关 · 13 气象站" />
+                        android:text="最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示完全不带 SSID（显示 CALL，不补 -0）；填 0 才是显式 CALL-0。" />
 
                     <TextView
                         android:id="@+id/tv_ssid_list_link"

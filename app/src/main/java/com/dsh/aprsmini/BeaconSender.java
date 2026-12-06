@@ -81,7 +81,7 @@ public final class BeaconSender {
 
     public static final class Config {
         public String callsign;
-        public int ssid;
+        public String ssid;
         public String source;
         public String icon;
         public String destination;
@@ -124,7 +124,7 @@ public final class BeaconSender {
             SharedPreferences p = Prefs.sp(context);
             Config c = new Config();
             c.callsign = AprsPacket.normalizeCallsign(Prefs.callsign(p));
-            c.ssid = Prefs.ssid(p);
+            c.ssid = AprsPacket.normalizeSsid(Prefs.ssidText(p));
             c.source = AprsPacket.source(c.callsign, c.ssid);
             c.icon = Prefs.icon(p);
             c.destination = AprsPacket.normalizeDestination(Prefs.destination(p));
@@ -160,7 +160,10 @@ public final class BeaconSender {
             c.sendMotion = Prefs.sendMotion(p);
             c.useNetwork = Prefs.useNetwork(p);
             c.useAudio = Prefs.useAudio(p);
-            if (!c.useNetwork && !c.useAudio) {
+            if (!AprsPacket.isAudioCompatibleSsid(c.ssid)) {
+                c.useAudio = false;
+                c.useNetwork = true;
+            } else if (!c.useNetwork && !c.useAudio) {
                 c.useAudio = true;
             }
             int preCarrier;
@@ -210,7 +213,7 @@ public final class BeaconSender {
             if (!AprsPacket.isValidCallsign(c.callsign)) {
                 c.identityError = "呼号格式不正确：只填字母和数字，1–7 个字符";
             } else if (!AprsPacket.isValidSource(c.callsign, c.ssid)) {
-                c.identityError = "呼号 + SSID 超过 9 个字符，请缩短呼号";
+                c.identityError = "呼号或 SSID 格式不正确（SSID 最长 2 位，总长不超过 9）";
             } else if (!AprsPacket.isValidDestination(c.destination)) {
                 c.identityError = "目标呼号（TOCALL）格式不正确：1–6 个字母或数字";
             } else if (normalizedPath == null) {

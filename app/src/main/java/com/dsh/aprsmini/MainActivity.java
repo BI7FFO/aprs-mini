@@ -34,7 +34,6 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -121,7 +120,9 @@ public class MainActivity extends Activity {
     private TextView tvTimerLast;
 
     private EditText etCallsign;
-    private Spinner spSsid;
+    private EditText etSsid;
+    private TextView btnSaveSsid;
+    private TextView tvSsidNote;
     private TextView tvSsidListLink;
     private TextView btnIcon;
     private TextView tvPathExamples;
@@ -203,7 +204,6 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         p = Prefs.sp(this);
         bindViews();
-        setupSpinnerAdapter();
         loadFieldsFromPrefs();
         setupNavigation();
         setupHomeListeners();
@@ -254,7 +254,9 @@ public class MainActivity extends Activity {
         tvTimerLast = findViewById(R.id.tv_timer_last);
 
         etCallsign = findViewById(R.id.et_callsign);
-        spSsid = findViewById(R.id.sp_ssid);
+        etSsid = findViewById(R.id.et_ssid);
+        btnSaveSsid = findViewById(R.id.btn_save_ssid);
+        tvSsidNote = findViewById(R.id.tv_ssid_note);
         tvSsidListLink = findViewById(R.id.tv_ssid_list_link);
         btnIcon = findViewById(R.id.btn_icon);
         tvPathExamples = findViewById(R.id.tv_path_examples);
@@ -294,13 +296,6 @@ public class MainActivity extends Activity {
         tvLegalNotice = findViewById(R.id.tv_legal_notice);
     }
 
-    private void setupSpinnerAdapter() {
-        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, Icons.SSID_LABELS);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spSsid.setAdapter(adapter);
-    }
-
     private void loadFieldsFromPrefs() {
         suppress = true;
         etLon.setText(Prefs.lonText(p));
@@ -338,7 +333,8 @@ public class MainActivity extends Activity {
         etSkipCount.setText(Prefs.skipCount(p));
         etMoveThreshold.setText(Prefs.threshold(p));
         etCallsign.setText(Prefs.callsign(p));
-        spSsid.setSelection(Math.max(0, Math.min(15, Prefs.ssid(p))), false);
+        etSsid.setText(Prefs.ssidText(p));
+        applySsidConstraints();
         btnIcon.setText(Icons.label(Prefs.icon(p)) + "   ▾");
         etServer.setText(Prefs.server(p));
         etPort.setText(Prefs.port(p));
@@ -791,6 +787,14 @@ public class MainActivity extends Activity {
             if (suppress) {
                 return;
             }
+            if (isChecked && !AprsPacket.isAudioCompatibleSsid(Prefs.ssidText(p))) {
+                suppress = true;
+                cbUseAudio.setChecked(false);
+                suppress = false;
+                Toast.makeText(this, "当前 SSID 仅支持网络方式，不能启用音频",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (!cbUseNetwork.isChecked() && !cbUseAudio.isChecked()) {
                 suppress = true;
                 cbUseAudio.setChecked(true);
@@ -868,20 +872,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        spSsid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View view,
-                                       int position, long id) {
-                if (!suppress) {
-                    Prefs.putInt(p, Prefs.SSID, position);
-                    updateIdentityPreview();
-                }
-            }
-
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {
-            }
-        });
+        btnSaveSsid.setOnClickListener(v -> saveSsidFromField());
 
         btnIcon.setOnClickListener(v -> showIconPicker());
         tvPathExamples.setOnClickListener(v -> showPathPresets());
@@ -1089,7 +1080,7 @@ public class MainActivity extends Activity {
     }
 
     private String networkSignature() {
-        return Prefs.callsign(p) + "|" + Prefs.ssid(p) + "|"
+        return Prefs.callsign(p) + "|" + Prefs.ssidText(p) + "|"
                 + Prefs.server(p) + "|" + Prefs.port(p);
     }
 
@@ -1768,7 +1759,6 @@ public class MainActivity extends Activity {
         }
         Prefs.put(p, Prefs.CALLSIGN,
                 etCallsign.getText().toString().trim().toUpperCase(Locale.US));
-        Prefs.putInt(p, Prefs.SSID, spSsid.getSelectedItemPosition());
         Prefs.put(p, Prefs.SERVER, etServer.getText().toString().trim());
         Prefs.put(p, Prefs.PORT, etPort.getText().toString().trim());
         Prefs.putBool(p, Prefs.FUZZY, cbFuzzy.isChecked());
@@ -2046,6 +2036,71 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String currentSsidText() {
+        return AprsPacket.normalizeSsid(etSsid.getText().toString());
+    }
+
+    private static final String SSID_NOTE_DEFAULT =
+            "最多 2 位字母或数字，自动转大写。0–15 数字可用音频；带字母、16–99 或留空均仅网络发送。留空表示完全不带 SSID（显示 CALL，不补 -0）；填 0 才是显式 CALL-0。";
+
+    private void applySsidConstraints() {
+        String ssid = Prefs.ssidText(p);
+        boolean audioCompatible = AprsPacket.isAudioCompatibleSsid(ssid);
+        boolean previousSuppress = suppress;
+        suppress = true;
+        if (!audioCompatible) {
+            cbUseAudio.setChecked(false);
+            cbUseNetwork.setChecked(true);
+            Prefs.putBool(p, Prefs.USE_AUDIO, false);
+            Prefs.putBool(p, Prefs.USE_NETWORK, true);
+            cbUseAudio.setEnabled(false);
+            updateAudioControls(false);
+            tvSsidNote.setText(ssid.isEmpty()
+                    ? "空 SSID 表示完全不带后缀，仅支持网络方式（AX.25 无法区分空 SSID 与显式 0）；已自动关闭音频并开启网络。"
+                    : "字母或非 0–15 的 SSID 仅支持网络方式；已自动关闭音频并开启网络。");
+            tvSsidNote.setTextColor(getColor(R.color.amber));
+        } else {
+            cbUseAudio.setEnabled(true);
+            tvSsidNote.setText(SSID_NOTE_DEFAULT);
+            tvSsidNote.setTextColor(getColor(R.color.muted));
+        }
+        suppress = previousSuppress;
+    }
+
+    private void saveSsidFromField() {
+        String raw = currentSsidText();
+        if (raw.matches("\\d{1,2}")) {
+            raw = String.valueOf(Integer.parseInt(raw));
+        }
+        if (!AprsPacket.isValidSsid(raw)) {
+            Toast.makeText(this, "SSID 最多 2 位，只能包含字母或数字", Toast.LENGTH_SHORT).show();
+            etSsid.setText(Prefs.ssidText(p));
+            return;
+        }
+        String callsign = AprsPacket.normalizeCallsign(etCallsign.getText().toString());
+        if (AprsPacket.isValidCallsign(callsign)
+                && !AprsPacket.isValidSource(callsign, raw)) {
+            Toast.makeText(this, "呼号 + SSID 总长不能超过 9 个字符", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Prefs.put(p, Prefs.SSID_TEXT, raw);
+        applySsidConstraints();
+        etSsid.setText(raw);
+        etSsid.clearFocus();
+        persistUsage();
+        startReceiversIfNeeded();
+        updateIdentityPreview();
+        if (raw.isEmpty()) {
+            Toast.makeText(this, "空 SSID 仅支持网络方式，已关闭音频并开启网络；填 0 才是显式 SSID 0",
+                    Toast.LENGTH_LONG).show();
+        } else if (!AprsPacket.isAudioCompatibleSsid(raw)) {
+            Toast.makeText(this, "字母或非 0–15 的 SSID 仅支持网络方式，已关闭音频并开启网络",
+                    Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "SSID 已保存", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private String effectivePathForUi(String normalizedPath) {
         if (normalizedPath == null) {
             return null;
@@ -2054,12 +2109,12 @@ public class MainActivity extends Activity {
             return normalizedPath;
         }
         String callsign = AprsPacket.normalizeCallsign(etCallsign.getText().toString());
-        int ssid = Math.max(0, spSsid.getSelectedItemPosition());
+        String ssid = currentSsidText();
         if (!AprsPacket.isValidSource(callsign, ssid)) {
             return normalizedPath;
         }
         return AprsPacket.applyQConstruct(normalizedPath, selectedQConstruct(),
-                callsign + "-" + ssid);
+                AprsPacket.source(callsign, ssid));
     }
 
     private void updateIdentityPreview() {
@@ -2068,14 +2123,14 @@ public class MainActivity extends Activity {
         String path = effectivePathForUi(AprsPacket.normalizePath(
                 etPath.getText().toString()));
         boolean validCall = AprsPacket.isValidCallsign(callsign);
-        int ssid = Math.max(0, spSsid.getSelectedItemPosition());
+        String ssid = currentSsidText();
         boolean validSource = validCall && AprsPacket.isValidSource(callsign, ssid);
         boolean validDest = AprsPacket.isValidDestination(dest);
         boolean validPath = path != null;
         if (validSource) {
             int pass = AprsPacket.passcode(callsign);
             tvPasscode.setText("APRS-IS 验证码：" + pass + "（按呼号自动计算）");
-            String header = callsign + "-" + ssid + ">"
+            String header = AprsPacket.source(callsign, ssid) + ">"
                     + (validDest ? dest : "<目标无效>")
                     + (validPath ? (path.isEmpty() ? "" : "," + path)
                     : ",<路径或手动q无效>");
@@ -2085,7 +2140,7 @@ public class MainActivity extends Activity {
         } else {
             tvPasscode.setText("APRS-IS 验证码：—（按呼号自动计算）");
             tvIdentityPreview.setText(validCall
-                    ? "呼号 + SSID 超过 9 个字符，请缩短呼号"
+                    ? "呼号或 SSID 格式不正确（总长不超过 9）"
                     : "尚未设置有效呼号");
             tvIdentityPreview.setTextColor(getColor(R.color.muted));
         }
@@ -2098,9 +2153,9 @@ public class MainActivity extends Activity {
             return;
         }
         String callsign = AprsPacket.normalizeCallsign(etCallsign.getText().toString());
-        int ssid = Math.max(0, spSsid.getSelectedItemPosition());
+        String ssid = currentSsidText();
         String source = AprsPacket.isValidSource(callsign, ssid)
-                ? callsign + "-" + ssid
+                ? AprsPacket.source(callsign, ssid)
                 : "BG4MXH-5";
         String app = Prefs.DEF_DESTINATION;
         tvPathExamples.setText(source + ">" + app + ",TCPIP*,qAC,T2PANAMA\n"
@@ -2150,7 +2205,7 @@ public class MainActivity extends Activity {
             return;
         }
         String callsign = AprsPacket.normalizeCallsign(etCallsign.getText().toString());
-        int ssid = Math.max(0, spSsid.getSelectedItemPosition());
+        String ssid = currentSsidText();
         boolean validSource = AprsPacket.isValidCallsign(callsign)
                 && AprsPacket.isValidSource(callsign, ssid);
         if (!validSource) {
@@ -2163,7 +2218,7 @@ public class MainActivity extends Activity {
                 etPath.getText().toString()));
         boolean validDest = AprsPacket.isValidDestination(dest);
         boolean validPath = path != null;
-        String header = callsign + "-" + ssid + ">"
+        String header = AprsPacket.source(callsign, ssid) + ">"
                 + (validDest ? dest : "<目标无效>")
                 + (validPath ? (path.isEmpty() ? "" : "," + path)
                 : ",<路径或手动q无效>");

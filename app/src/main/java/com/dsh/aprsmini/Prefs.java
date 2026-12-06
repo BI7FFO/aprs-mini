@@ -10,6 +10,7 @@ public final class Prefs {
 
     public static final String CALLSIGN = "callsign";
     public static final String SSID = "ssid";
+    public static final String SSID_TEXT = "ssid_text";
     public static final String ICON = "icon";
     public static final String DESTINATION = "destination";
     public static final String PATH = "path";
@@ -128,6 +129,15 @@ public final class Prefs {
 
     public static int ssid(SharedPreferences p) {
         return p.getInt(SSID, 5);
+    }
+
+    public static String ssidText(SharedPreferences p) {
+        String value = p.getString(SSID_TEXT, null);
+        if (value == null) {
+            value = String.valueOf(p.getInt(SSID, 5));
+            p.edit().putString(SSID_TEXT, value).apply();
+        }
+        return value;
     }
 
     public static String icon(SharedPreferences p) {
