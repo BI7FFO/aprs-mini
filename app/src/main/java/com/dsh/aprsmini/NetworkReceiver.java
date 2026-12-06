@@ -77,10 +77,11 @@ public final class NetworkReceiver {
             }
             int ownSsid = Prefs.ssid(p);
             String own = ownSsid == 0 ? call : AprsPacket.source(call, ownSsid);
-            int receiveSsid = call.length() >= 7
-                    ? (ownSsid == 1 ? 2 : 1)
-                    : (ownSsid == 15 ? 14 : 15);
-            String loginCall = call + "-" + receiveSsid;
+            // Login as the station's own CALL-SSID. APRS-IS delivers directed
+            // messages addressed to the login callsign by default; using a
+            // different -14/-15 login caused messages to CALL-SSID to be missed
+            // on servers where the g/ filter is not honored.
+            String loginCall = own;
             int passcode = AprsPacket.passcode(call);
             try {
                 status("网络接收连接中…");

@@ -2689,7 +2689,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        stopNetworkReceiver();
+        // Keep the APRS-IS receive stream alive while the app is backgrounded
+        // (for example while the user sends a message from a browser). It is
+        // closed in onDestroy or when the network usage is turned off.
         LocationHelper.stopLive();
         saveHomeFields();
         saveTimerFields();
