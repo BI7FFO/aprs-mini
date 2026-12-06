@@ -116,19 +116,9 @@ public final class NetworkReceiver {
                 if (!verified) {
                     throw new IllegalStateException("登录超时");
                 }
-                StringBuilder filter = new StringBuilder("filter g/").append(call);
-                if (Prefs.acceptOtherSsid(p)) {
-                    for (int ssid = 0; ssid <= 15; ssid++) {
-                        if (call.length() + 1 + String.valueOf(ssid).length() > 9) {
-                            continue;
-                        }
-                        filter.append(" g/").append(call).append('-').append(ssid);
-                    }
-                } else {
-                    filter.append(" g/").append(own);
-                }
-                out.write(filter.toString() + "\r\n");
-                out.flush();
+                // The login itself is the station's own CALL-SSID. APRS-IS
+                // passes messages addressed to the login call by default, so
+                // no server-side g/ filter is needed (and it was unreliable).
                 status("网络接收中（仅本机定向消息）");
                 while (running) {
                     String line;
@@ -143,8 +133,7 @@ public final class NetworkReceiver {
                     if (line.isEmpty() || line.charAt(0) == '#') {
                         continue;
                     }
-                    RecordEntry entry = AprsRecordParser.parse(line, "网络", own, true,
-                            Prefs.acceptOtherSsid(p));
+                    RecordEntry entry = AprsRecordParser.parse(line, "网络", own, true);
                     if (entry != null) {
                         RecordStore.add(context, entry);
                         if (listener != null) {

@@ -10,12 +10,6 @@ public final class AprsRecordParser {
 
     public static RecordEntry parse(String tnc2, String transport,
                                     String ownSource, boolean networkOnlyDirected) {
-        return parse(tnc2, transport, ownSource, networkOnlyDirected, false);
-    }
-
-    public static RecordEntry parse(String tnc2, String transport,
-                                    String ownSource, boolean networkOnlyDirected,
-                                    boolean acceptOtherSsid) {
         Ax25Codec.Header header = Ax25Codec.parseTnc2(tnc2);
         if (header == null || header.info == null) {
             return null;
@@ -32,13 +26,11 @@ public final class AprsRecordParser {
             String addressee = info.substring(1, 10).trim().toUpperCase(Locale.US);
             String message = info.substring(11);
             boolean exact = !own.isEmpty() && own.equals(addressee);
-            boolean sameBase = acceptOtherSsid && !own.isEmpty()
-                    && baseCall(own).equals(baseCall(addressee));
-            if (networkOnlyDirected && !exact && !sameBase) {
+            if (networkOnlyDirected && !exact) {
                 return null;
             }
             return new RecordEntry(System.currentTimeMillis(), transport,
-                    exact || sameBase ? "定向消息" : "消息",
+                    "定向消息",
                     from, addressee, "", message, tnc2,
                     Double.NaN, Double.NaN, false);
         }
@@ -63,14 +55,6 @@ public final class AprsRecordParser {
         return new RecordEntry(System.currentTimeMillis(), transport, "其他",
                 from, to, info, "", tnc2,
                 Double.NaN, Double.NaN, false);
-    }
-
-    private static String baseCall(String value) {
-        if (value == null) {
-            return "";
-        }
-        int dash = value.indexOf('-');
-        return (dash >= 0 ? value.substring(0, dash) : value).trim().toUpperCase(Locale.US);
     }
 
     private static double[] parsePosition(String info) {

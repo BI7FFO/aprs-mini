@@ -138,7 +138,6 @@ public class MainActivity extends Activity {
     private CheckBox cbUseNetwork;
     private CheckBox cbUseAudio;
     private CheckBox cbAudioParse;
-    private CheckBox cbAcceptOtherSsid;
     private EditText etPreCarrier;
     private LevelMeterView levelMeter;
     private TextView tvMicStatus;
@@ -272,7 +271,6 @@ public class MainActivity extends Activity {
         cbUseNetwork = findViewById(R.id.cb_use_network);
         cbUseAudio = findViewById(R.id.cb_use_audio);
         cbAudioParse = findViewById(R.id.cb_audio_parse);
-        cbAcceptOtherSsid = findViewById(R.id.cb_accept_other_ssid);
         etPreCarrier = findViewById(R.id.et_precarrier);
         levelMeter = findViewById(R.id.level_meter);
         tvMicStatus = findViewById(R.id.tv_mic_status);
@@ -327,7 +325,6 @@ public class MainActivity extends Activity {
         cbUseNetwork.setChecked(useNetwork);
         cbUseAudio.setChecked(useAudio);
         cbAudioParse.setChecked(Prefs.audioParse(p));
-        cbAcceptOtherSsid.setChecked(Prefs.acceptOtherSsid(p));
         etPreCarrier.setText(Prefs.preCarrier(p));
         updateAudioControls(useAudio);
         etDest.setText(Prefs.destination(p));
@@ -816,12 +813,6 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        cbAcceptOtherSsid.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.ACCEPT_OTHER_SSID, isChecked);
-                startReceiversIfNeeded();
-            }
-        });
         etPreCarrier.addTextChangedListener(new SimpleWatcher() {
             @Override
             public void afterTextChanged(Editable s) {
@@ -1099,8 +1090,7 @@ public class MainActivity extends Activity {
 
     private String networkSignature() {
         return Prefs.callsign(p) + "|" + Prefs.ssid(p) + "|"
-                + Prefs.server(p) + "|" + Prefs.port(p) + "|"
-                + Prefs.acceptOtherSsid(p);
+                + Prefs.server(p) + "|" + Prefs.port(p);
     }
 
     private void startAudioService() {
@@ -1785,7 +1775,6 @@ public class MainActivity extends Activity {
         Prefs.put(p, Prefs.FUZZY_RADIUS, etFuzzyRadius.getText().toString().trim());
         Prefs.putBool(p, Prefs.ONLINE_ALT, cbOnlineAlt.isChecked());
         Prefs.putBool(p, Prefs.AUDIO_PARSE, cbAudioParse.isChecked());
-        Prefs.putBool(p, Prefs.ACCEPT_OTHER_SSID, cbAcceptOtherSsid.isChecked());
         persistUsage();
         Prefs.put(p, Prefs.PRE_CARRIER, etPreCarrier.getText().toString().trim());
     }

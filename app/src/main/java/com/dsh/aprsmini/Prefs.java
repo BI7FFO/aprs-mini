@@ -33,7 +33,6 @@ public final class Prefs {
     public static final String USE_NETWORK = "use_network";
     public static final String USE_AUDIO = "use_audio";
     public static final String AUDIO_PARSE = "audio_parse";
-    public static final String ACCEPT_OTHER_SSID = "accept_other_ssid";
     public static final String PRE_CARRIER = "pre_carrier";
     public static final String MOTION_LAT = "motion_lat";
     public static final String MOTION_LON = "motion_lon";
@@ -228,10 +227,6 @@ public final class Prefs {
 
     public static boolean audioParse(SharedPreferences p) {
         return p.getBoolean(AUDIO_PARSE, false);
-    }
-
-    public static boolean acceptOtherSsid(SharedPreferences p) {
-        return p.getBoolean(ACCEPT_OTHER_SSID, false);
     }
 
     public static String preCarrier(SharedPreferences p) {

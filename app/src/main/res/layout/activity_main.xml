@@ -1093,23 +1093,11 @@
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 
-                    <CheckBox
-                        android:id="@+id/cb_accept_other_ssid"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:buttonTint="@color/green"
-                        android:minHeight="44dp"
-                        android:paddingStart="0dp"
-                        android:paddingEnd="0dp"
-                        android:text="接收本呼号其他设备消息"
-                        android:textColor="@color/ink"
-                        android:textSize="14sp" />
-
                     <TextView
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="默认只收收信人精确等于本机呼号-SSID 的网络定向消息；勾选后，同呼号不同 SSID 也收。音频记录不受影响。" />
+                        android:text="网络只收收信人精确等于本机呼号-SSID 的定向消息。音频记录不受影响。" />
 
                     <TextView
                         android:id="@+id/tv_network_status"
