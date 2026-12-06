@@ -63,6 +63,10 @@ public class BeaconService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
+            if (Prefs.igateEnabled(prefs)) {
+                updateNotification("iGate 已启用，定时发送不能停止");
+                return START_STICKY;
+            }
             stopTimer();
             return START_NOT_STICKY;
         }

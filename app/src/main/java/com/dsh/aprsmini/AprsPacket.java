@@ -348,6 +348,45 @@ public final class AprsPacket {
         return tnc2(source, DESTINATION, path, info);
     }
 
+    public static boolean isValidAddressee(String raw) {
+        String value = normalizeCallsign(raw);
+        return value.length() <= 9
+                && value.matches("[A-Z0-9]{1,9}(?:-[A-Z0-9]{1,2})?");
+    }
+
+    public static boolean isValidMessageText(String text) {
+        if (text == null || text.isEmpty() || text.length() > 67) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); ) {
+            int cp = Character.codePointAt(text, i);
+            i += Character.charCount(cp);
+            if (cp < 0x20 || cp > 0x7E || cp == '|' || cp == '~' || cp == '{') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static String messagePacket(String source, String destination, String path,
+                                       String addressee, String message, String id) {
+        String addr = normalizeCallsign(addressee);
+        if (addr.length() > 9) {
+            addr = addr.substring(0, 9);
+        }
+        StringBuilder padded = new StringBuilder(addr);
+        while (padded.length() < 9) {
+            padded.append(' ');
+        }
+        String body = message == null ? "" : message.replace('\r', ' ').replace('\n', ' ');
+        if (body.length() > 67) {
+            body = body.substring(0, 67);
+        }
+        String info = ":" + padded + ":" + body
+                + (id == null || id.isEmpty() ? "" : "{" + id);
+        return tnc2(source, destination, path, info);
+    }
+
     public static String packet(String baseCall, String ssid, String destination, String path,
                                 double lat, double lon, char table, char symbol,
                                 double altMeters, String comment) {

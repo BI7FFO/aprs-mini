@@ -133,7 +133,7 @@ public final class BeaconSender {
             c.qAuto = Prefs.qAuto(p);
             c.qConstruct = Prefs.qConstruct(p).trim();
             c.qConstructNormalized = AprsPacket.normalizeQConstruct(c.qConstruct);
-            c.comment = AprsPacket.sanitizeComment(Prefs.comment(p));
+            c.comment = AprsPacket.sanitizeComment(Prefs.beaconComment(p));
             c.lonText = Prefs.lonText(p);
             c.latText = Prefs.latText(p);
             c.posManual = Prefs.posManual(p);
@@ -157,7 +157,7 @@ public final class BeaconSender {
             c.manualCourse = parseDoubleOrNaN(c.courseText);
             c.onlineAltitude = Prefs.onlineAltitude(p);
             c.sendAltitude = Prefs.sendAltitude(p);
-            c.sendMotion = Prefs.sendMotion(p);
+            c.sendMotion = Prefs.sendMotion(p) && !Prefs.igateBeaconMode(p);
             c.useNetwork = Prefs.useNetwork(p);
             c.useAudio = Prefs.useAudio(p);
             if (!AprsPacket.isAudioCompatibleSsid(c.ssid)) {
@@ -261,6 +261,10 @@ public final class BeaconSender {
                 return positionError;
             }
             return null;
+        }
+
+        public String validateForMessage() {
+            return identityError;
         }
 
         public String validateForTest() {
@@ -484,9 +488,12 @@ public final class BeaconSender {
             if (Double.isNaN(altitude) && !cfg.altManual && cfg.onlineAltitude) {
                 Double online = ElevationClient.lookup(packetLat, packetLon);
                 if (online != null) {
-                    altitude = online;
+                    altitude = Math.max(0, online);
                     altitudeSource = "在线";
                 }
+            }
+            if (!cfg.altManual && !Double.isNaN(altitude)) {
+                altitude = Math.max(0, altitude);
             }
         }
 

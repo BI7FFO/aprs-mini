@@ -18,6 +18,15 @@ public final class HeadingMath {
         return result;
     }
 
+    /** Smallest absolute angular distance, 0..180 degrees. */
+    public static double angularDifference(double a, double b) {
+        if (!isValid(a) || !isValid(b)) {
+            return Double.NaN;
+        }
+        double diff = Math.abs(normalize(a) - normalize(b));
+        return diff > 180.0 ? 360.0 - diff : diff;
+    }
+
     /**
      * Single-pole circular low-pass filter. Only the previous filtered heading
      * is used, so a sudden turn is not averaged over a long history.

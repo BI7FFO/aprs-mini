@@ -35,10 +35,28 @@ public final class Prefs {
     public static final String USE_AUDIO = "use_audio";
     public static final String AUDIO_PARSE = "audio_parse";
     public static final String PRE_CARRIER = "pre_carrier";
+    public static final String MSG_DELAY_ENABLED = "msg_delay_enabled";
+    public static final String MSG_DELAY_SECONDS = "msg_delay_seconds";
+    public static final String SEND_ACK_ENABLED = "send_ack_enabled";
+    public static final String AUTO_REPLY_ENABLED = "auto_reply_enabled";
+    public static final String AUTO_REPLY_TEXT = "auto_reply_text";
+    public static final String AUTO_REPLY_DELAY_SECONDS = "auto_reply_delay_seconds";
+    public static final String MSG_NOTIFY_ENABLED = "msg_notify_enabled";
+    public static final String PARSE_ONLY_OWN_MESSAGES = "parse_only_own_messages";
+    public static final String IGATE_ENABLED = "igate_enabled";
+    public static final String IGATE_COOLDOWN_SECONDS = "igate_cooldown_seconds";
+    public static final String IGATE_COMMENT = "igate_comment";
+    public static final String IGATE_LEGAL_CONFIRMED = "igate_legal_confirmed";
+    public static final String BARO_ALT_OFFSET = "baro_alt_offset";
+    public static final String BARO_KNOWN_ALT = "baro_known_alt";
+    public static final String GPS_GEOID_OFFSET = "gps_geoid_offset";
+    public static final String GPS_GEOID_KNOWN_ALT = "gps_geoid_known_alt";
+    public static final String AUTO_GEOID = "auto_geoid";
     public static final String MOTION_LAT = "motion_lat";
     public static final String MOTION_LON = "motion_lon";
     public static final String MOTION_TIME = "motion_time";
     public static final String MOTION_HEADING = "motion_heading";
+    public static final String COMPASS_OFFSET = "compass_offset";
     public static final String SERVER = "server";
     public static final String PORT = "port";
     public static final String FUZZY = "fuzzy";
@@ -49,6 +67,10 @@ public final class Prefs {
     public static final String SKIP_COUNT = "skip_count";
     public static final String THRESHOLD = "threshold";
     public static final String LAST_STATUS = "last_status";
+    public static final String LAST_MSG_TO = "last_msg_to";
+    public static final String LAST_MSG_TEXT = "last_msg_text";
+    public static final String LAST_MSG_ID = "last_msg_id";
+    public static final String LAST_MSG_ACK = "last_msg_ack";
     public static final String LAST_SENT_AT = "last_sent_at";
     public static final String LAST_SENT_LAT = "last_sent_lat";
     public static final String LAST_SENT_LON = "last_sent_lon";
@@ -63,6 +85,9 @@ public final class Prefs {
     public static final String DEF_PATH = "TCPIP*";
     public static final String DEF_ICON = "/[";
     public static final String DEF_INTERVAL = "60";
+    public static final String DEF_MSG_DELAY_SECONDS = "10";
+    public static final String DEF_AUTO_REPLY_DELAY_SECONDS = "0";
+    public static final String DEF_IGATE_COOLDOWN_SECONDS = "30";
     public static final String DEF_SKIP = "2";
     public static final String DEF_THRESHOLD = "50";
     public static final String DEF_RADIUS = "500";
@@ -239,6 +264,88 @@ public final class Prefs {
         return p.getBoolean(AUDIO_PARSE, false);
     }
 
+    public static boolean msgDelayEnabled(SharedPreferences p) {
+        return p.getBoolean(MSG_DELAY_ENABLED, true);
+    }
+
+    public static int msgDelaySeconds(SharedPreferences p) {
+        try {
+            int value = Integer.parseInt(p.getString(MSG_DELAY_SECONDS,
+                    DEF_MSG_DELAY_SECONDS).trim());
+            return Math.max(1, value);
+        } catch (NumberFormatException e) {
+            return 10;
+        }
+    }
+    public static boolean sendAckEnabled(SharedPreferences p) {
+        return p.getBoolean(SEND_ACK_ENABLED, true);
+    }
+
+    public static boolean autoReplyEnabled(SharedPreferences p) {
+        return p.getBoolean(AUTO_REPLY_ENABLED, false);
+    }
+
+    public static String autoReplyText(SharedPreferences p) {
+        return p.getString(AUTO_REPLY_TEXT, "");
+    }
+
+    public static boolean msgNotifyEnabled(SharedPreferences p) {
+        return p.getBoolean(MSG_NOTIFY_ENABLED, true);
+    }
+
+    public static boolean parseOnlyOwnMessagesEnabled(SharedPreferences p) {
+        return p.getBoolean(PARSE_ONLY_OWN_MESSAGES, false);
+    }
+
+    public static String igateComment(SharedPreferences p) {
+        return p.getString(IGATE_COMMENT, "");
+    }
+
+    public static boolean igateBeaconMode(SharedPreferences p) {
+        return igateEnabled(p)
+                && useNetwork(p)
+                && !useAudio(p)
+                && "10".equals(AprsPacket.normalizeSsid(ssidText(p)))
+                && "/r".equals(icon(p));
+    }
+
+    public static String beaconComment(SharedPreferences p) {
+        return igateBeaconMode(p) ? igateComment(p) : comment(p);
+    }
+
+    public static boolean autoGeoid(SharedPreferences p) {
+        return p.getBoolean(AUTO_GEOID, false);
+    }
+
+    public static boolean igateLegalConfirmed(SharedPreferences p) {
+        return p.getBoolean(IGATE_LEGAL_CONFIRMED, false);
+    }
+
+    public static boolean igateEnabled(SharedPreferences p) {
+        return p.getBoolean(IGATE_ENABLED, false);
+    }
+
+    public static int igateCooldownSeconds(SharedPreferences p) {
+        try {
+            int value = Integer.parseInt(p.getString(
+                    IGATE_COOLDOWN_SECONDS, DEF_IGATE_COOLDOWN_SECONDS).trim());
+            return Math.max(0, Math.min(300, value));
+        } catch (NumberFormatException e) {
+            return 30;
+        }
+    }
+
+    public static int autoReplyDelaySeconds(SharedPreferences p) {
+        try {
+            int value = Integer.parseInt(p.getString(
+                    AUTO_REPLY_DELAY_SECONDS, DEF_AUTO_REPLY_DELAY_SECONDS).trim());
+            return Math.max(0, Math.min(60, value));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+
     public static String preCarrier(SharedPreferences p) {
         return p.getString(PRE_CARRIER, "300");
     }
@@ -285,6 +392,35 @@ public final class Prefs {
 
     public static void setLastStatus(SharedPreferences p, String s) {
         p.edit().putString(LAST_STATUS, s).apply();
+    }
+
+    public static String lastMessageTo(SharedPreferences p) {
+        return p.getString(LAST_MSG_TO, "");
+    }
+
+    public static String lastMessageText(SharedPreferences p) {
+        return p.getString(LAST_MSG_TEXT, "");
+    }
+
+    public static String lastMessageId(SharedPreferences p) {
+        return p.getString(LAST_MSG_ID, "");
+    }
+
+    public static boolean lastMessageAcked(SharedPreferences p) {
+        return p.getBoolean(LAST_MSG_ACK, false);
+    }
+
+    public static void setLastMessage(SharedPreferences p, String to, String text, String id) {
+        p.edit()
+                .putString(LAST_MSG_TO, to)
+                .putString(LAST_MSG_TEXT, text)
+                .putString(LAST_MSG_ID, id)
+                .putBoolean(LAST_MSG_ACK, false)
+                .apply();
+    }
+
+    public static void setLastMessageAcked(SharedPreferences p) {
+        p.edit().putBoolean(LAST_MSG_ACK, true).apply();
     }
 
     public static void clearLastSent(SharedPreferences p) {

@@ -97,6 +97,12 @@ public final class LocationHelper {
         void onError(String message);
     }
 
+    public interface CalibrationCallback {
+        void onCalibrated(double offsetMeters);
+
+        void onError(String message);
+    }
+
     public interface LiveCallback {
         void onFix(Fix fix);
     }
@@ -185,6 +191,132 @@ public final class LocationHelper {
         }
     }
 
+    private static double correctGpsAltitude(Context context, double lat, double lon,
+                                               double altitude) {
+        if (Prefs.autoGeoid(Prefs.sp(context))) {
+            double geoid = Egm96Geoid.height(context, lat, lon);
+            if (!Double.isNaN(geoid) && !Double.isInfinite(geoid)) {
+                return altitude - geoid;
+            }
+            return altitude;
+        }
+        return altitude + Prefs.getDouble(
+                Prefs.sp(context), Prefs.GPS_GEOID_OFFSET, 0.0);
+    }
+
+    public static void calibrateGeoid(Context context, double knownAltitudeMeters,
+                                       CalibrationCallback callback) {
+        if (callback == null) {
+            return;
+        }
+        if (Double.isNaN(knownAltitudeMeters) || Double.isInfinite(knownAltitudeMeters)) {
+            callback.onError("已知海拔无效");
+            return;
+        }
+        Context app = context.getApplicationContext();
+        double raw = Double.NaN;
+        synchronized (RAW_GPS_LOCK) {
+            long age = System.currentTimeMillis() - lastRawGpsAltitudeAt;
+            if (lastRawGpsAltitudeAt > 0 && age <= 120000L) {
+                raw = lastRawGpsAltitude;
+            }
+        }
+        if (Double.isNaN(raw)) {
+            LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null) {
+                try {
+                    Location last = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                    if (last != null && last.hasAltitude()) {
+                        raw = last.getAltitude();
+                    }
+                } catch (SecurityException ignored) {
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        if (Double.isNaN(raw) || Double.isInfinite(raw)) {
+            callback.onError("最近没有 GPS 原始海拔，请到开阔处定位后再试");
+            return;
+        }
+        double offset = knownAltitudeMeters - raw;
+        Prefs.putDouble(Prefs.sp(app), Prefs.GPS_GEOID_OFFSET, offset);
+        callback.onCalibrated(offset);
+    }
+
+    public static void calibrateBarometer(Context context, double knownAltitudeMeters,
+                                          CalibrationCallback callback) {
+        if (callback == null) {
+            return;
+        }
+        if (Double.isNaN(knownAltitudeMeters) || Double.isInfinite(knownAltitudeMeters)) {
+            callback.onError("已知海拔无效");
+            return;
+        }
+        Context app = context.getApplicationContext();
+        SensorManager sm = (SensorManager) app.getSystemService(Context.SENSOR_SERVICE);
+        Sensor sensor = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
+        if (sm == null || sensor == null) {
+            callback.onError("本机没有气压计");
+            return;
+        }
+        Handler handler = new Handler(Looper.getMainLooper());
+        final boolean[] finished = {false};
+        final SensorEventListener[] listenerRef = new SensorEventListener[1];
+        final Runnable[] timeoutRef = new Runnable[1];
+        listenerRef[0] = new SensorEventListener() {
+            @Override
+            public void onSensorChanged(SensorEvent event) {
+                if (finished[0] || event == null
+                        || event.sensor.getType() != Sensor.TYPE_PRESSURE
+                        || event.values.length == 0) {
+                    return;
+                }
+                float hpa = event.values[0];
+                if (hpa < 300f || hpa > 1100f) {
+                    return;
+                }
+                finished[0] = true;
+                try {
+                    sm.unregisterListener(listenerRef[0]);
+                } catch (RuntimeException ignored) {
+                }
+                handler.removeCallbacks(timeoutRef[0]);
+                double standard = SensorManager.getAltitude(
+                        SensorManager.PRESSURE_STANDARD_ATMOSPHERE, hpa);
+                double offset = knownAltitudeMeters - standard;
+                Prefs.putDouble(Prefs.sp(app), Prefs.BARO_ALT_OFFSET, offset);
+                callback.onCalibrated(offset);
+            }
+
+            @Override
+            public void onAccuracyChanged(Sensor sensor, int accuracy) {
+            }
+        };
+        timeoutRef[0] = () -> {
+            if (finished[0]) {
+                return;
+            }
+            finished[0] = true;
+            try {
+                sm.unregisterListener(listenerRef[0]);
+            } catch (RuntimeException ignored) {
+            }
+            callback.onError("没有读到气压计数据，请稍后重试");
+        };
+        boolean registered;
+        try {
+            registered = sm.registerListener(listenerRef[0], sensor,
+                    SensorManager.SENSOR_DELAY_NORMAL, handler);
+        } catch (RuntimeException e) {
+            registered = false;
+        }
+        if (!registered) {
+            callback.onError("无法启动气压计");
+            return;
+        }
+        handler.postDelayed(timeoutRef[0], 3000L);
+    }
+
     private static Fix fromLocation(Location location, boolean cached) {
         double alt = location.hasAltitude() ? location.getAltitude() : Double.NaN;
         String source = location.hasAltitude() ? "GPS" : null;
@@ -193,6 +325,76 @@ public final class LocationHelper {
         double acc = location.hasAccuracy() ? location.getAccuracy() : Double.NaN;
         return new Fix(location.getLatitude(), location.getLongitude(), alt, source,
                 speed, bearing, acc, location.getTime(), location.getProvider(), cached);
+    }
+
+    private static final Object RAW_GPS_LOCK = new Object();
+    private static double lastRawGpsAltitude = Double.NaN;
+    private static long lastRawGpsAltitudeAt;
+
+    private static void rememberRawGpsAltitude(Location location) {
+        if (location == null || !location.hasAltitude()) {
+            return;
+        }
+        if (!LocationManager.GPS_PROVIDER.equals(location.getProvider())) {
+            return;
+        }
+        synchronized (RAW_GPS_LOCK) {
+            lastRawGpsAltitude = location.getAltitude();
+            lastRawGpsAltitudeAt = System.currentTimeMillis();
+        }
+    }
+
+    private static final Object ALT_SMOOTH_LOCK = new Object();
+    private static double lastSmoothedAltitude = Double.NaN;
+    private static long lastSmoothedAltitudeAt;
+    private static int altitudeOutlierCount;
+
+    /**
+     * Automatic altitude only: reject short-term GPS jumps and smooth the rest.
+     * Manual altitude never passes through this method.
+     */
+    private static Fix smoothAutomaticAltitude(Fix fix) {
+        if (fix == null || !fix.hasAltitude()) {
+            return fix;
+        }
+        double raw = fix.altitude;
+        if (raw < -500 || raw > 30000) {
+            return fix;
+        }
+        double output;
+        synchronized (ALT_SMOOTH_LOCK) {
+            long now = System.currentTimeMillis();
+            long gap = now - lastSmoothedAltitudeAt;
+            if (!Double.isNaN(lastSmoothedAltitude)
+                    && lastSmoothedAltitudeAt > 0 && gap <= 180000L) {
+                double diff = raw - lastSmoothedAltitude;
+                if (Math.abs(diff) > 120.0) {
+                    altitudeOutlierCount++;
+                    output = altitudeOutlierCount >= 3 ? raw : lastSmoothedAltitude;
+                    if (altitudeOutlierCount >= 3) {
+                        altitudeOutlierCount = 0;
+                    }
+                } else {
+                    altitudeOutlierCount = 0;
+                    double alpha = gap <= 30000L ? 0.25 : 0.10;
+                    output = lastSmoothedAltitude + diff * alpha;
+                }
+            } else {
+                altitudeOutlierCount = 0;
+                output = raw;
+            }
+            if (output < 0) {
+                output = 0;
+            }
+            lastSmoothedAltitude = output;
+            lastSmoothedAltitudeAt = now;
+        }
+        if (Math.abs(output - raw) < 0.05) {
+            return fix;
+        }
+        return new Fix(fix.lat, fix.lon, output, fix.altitudeSource,
+                fix.speedMps, fix.bearing, fix.accuracy, fix.time,
+                fix.provider, fix.cached);
     }
 
     /** Best cached fix, without turning on or subscribing to any provider. */
@@ -462,11 +664,13 @@ public final class LocationHelper {
                     || altitude < -500 || altitude > 10000) {
                 return fix;
             }
+            altitude += Prefs.getDouble(Prefs.sp(context), Prefs.BARO_ALT_OFFSET, 0.0);
             return new Fix(fix.lat, fix.lon, altitude, "气压", fix.speedMps,
                     fix.bearing, fix.accuracy, fix.time, fix.provider, fix.cached);
         }
 
         private Fix buildFix(Location location) {
+            rememberRawGpsAltitude(location);
             double alt = Double.NaN;
             String source = null;
             double speed = Double.NaN;
@@ -482,8 +686,7 @@ public final class LocationHelper {
             long now = System.currentTimeMillis();
             boolean freshNmea = nmea.updatedAt > 0 && now - nmea.updatedAt < 15000L;
             if (freshNmea) {
-                if (wantAltitude && Double.isNaN(alt)
-                        && !Double.isNaN(nmea.altitudeMeters)) {
+                if (wantAltitude && !Double.isNaN(nmea.altitudeMeters)) {
                     alt = nmea.altitudeMeters;
                     source = "NMEA";
                 }
@@ -495,6 +698,10 @@ public final class LocationHelper {
                         bearing = nmea.courseDegrees;
                     }
                 }
+            }
+            if (wantAltitude && "GPS".equals(source) && !Double.isNaN(alt)) {
+                alt = correctGpsAltitude(context, location.getLatitude(),
+                        location.getLongitude(), alt);
             }
             if (wantMotion) {
                 bearing = HeadingHelper.resolve(context, location.getLatitude(),
@@ -560,8 +767,11 @@ public final class LocationHelper {
             }
             pendingLocation = location;
             Fix candidate = buildFix(location);
+            boolean hasFreshNmeaAltitude = nmea.updatedAt > 0
+                    && System.currentTimeMillis() - nmea.updatedAt < 15000L
+                    && !Double.isNaN(nmea.altitudeMeters);
             boolean needsNmea = nmeaRegistered
-                    && ((wantAltitude && !candidate.hasAltitude())
+                    && ((wantAltitude && !hasFreshNmeaAltitude)
                     || (wantMotion && (!candidate.hasSpeed() || !candidate.hasBearing())));
             boolean needsBarometer = wantAltitude && !candidate.hasAltitude()
                     && pressureRegistered;
@@ -612,7 +822,7 @@ public final class LocationHelper {
                 }
             }
             removeNmea();
-            Fix finalFix = withBarometer(fix);
+            Fix finalFix = smoothAutomaticAltitude(withBarometer(fix));
             removeBarometer();
             requested.clear();
             callback.onFix(finalFix);
@@ -726,6 +936,7 @@ public final class LocationHelper {
             if (!running || location == null) {
                 return;
             }
+            rememberRawGpsAltitude(location);
             long age = Math.max(0L, System.currentTimeMillis() - location.getTime());
             if (age > MAX_FIX_AGE_MS) {
                 return;
@@ -743,17 +954,21 @@ public final class LocationHelper {
                 if (Double.isNaN(bearing) && !Double.isNaN(nmea.courseDegrees)) {
                     bearing = nmea.courseDegrees;
                 }
-                if (Double.isNaN(altitude) && !Double.isNaN(nmea.altitudeMeters)) {
+                if (!Double.isNaN(nmea.altitudeMeters)) {
                     altitude = nmea.altitudeMeters;
                     altitudeSource = "NMEA";
                 }
             }
+            if ("GPS".equals(altitudeSource) && !Double.isNaN(altitude)) {
+                altitude = correctGpsAltitude(context, location.getLatitude(),
+                        location.getLongitude(), altitude);
+            }
             bearing = HeadingHelper.resolve(context, location.getLatitude(),
                     location.getLongitude(), location.getTime(), bearing, speed);
             double acc = location.hasAccuracy() ? location.getAccuracy() : Double.NaN;
-            Fix fix = new Fix(location.getLatitude(), location.getLongitude(),
-                    altitude, altitudeSource, speed, bearing, acc, location.getTime(),
-                    location.getProvider(), false);
+            Fix fix = smoothAutomaticAltitude(new Fix(location.getLatitude(),
+                    location.getLongitude(), altitude, altitudeSource, speed, bearing,
+                    acc, location.getTime(), location.getProvider(), false));
             lastLiveFix = fix;
             callback.onFix(fix);
         }

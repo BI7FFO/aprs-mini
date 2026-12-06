@@ -67,6 +67,19 @@
         <item name="android:paddingEnd">12dp</item>
     </style>
 
+    <style name="Widget.ActionDangerLight" parent="">
+        <item name="android:background">@drawable/bg_danger_light_btn</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/red</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
     <style name="Widget.ActionPrimary" parent="">
         <item name="android:background">@drawable/bg_primary_btn</item>
         <item name="android:gravity">center</item>

@@ -5,12 +5,10 @@ import android.content.SharedPreferences;
 
 /**
  * Resolves a heading for car use:
- * 1. take GPS/NMEA course when available;
- * 2. otherwise derive it from the previous position if the car moved enough;
- * 3. otherwise briefly hold the last heading.
- *
- * Only the previous heading is used for light circular filtering. There is no
- * multi-frame averaging and no speed filtering.
+ * 1. apply a learned compass mount offset whenever available;
+ * 2. use GPS/NMEA course when available;
+ * 3. otherwise derive it from the previous position if moved enough;
+ * 4. otherwise briefly hold the last heading.
  */
 final class HeadingHelper {
 
@@ -22,7 +20,27 @@ final class HeadingHelper {
     private static final double RAW_ALPHA = 0.65;
     private static final double DERIVED_ALPHA = 0.55;
 
+    private static final double COMPASS_STOP_SPEED_MPS = 0.5;
+    private static final double OFFSET_CHECK_MIN_SPEED_MPS = 0.8;
+    private static final double OFFSET_LEARN_MIN_SPEED_MPS = 3.0;
+    private static final double OFFSET_MATCH_TOLERANCE_DEG = 25.0;
+    private static final double OFFSET_STABLE_TOLERANCE_DEG = 15.0;
+    private static final int OFFSET_STABLE_SAMPLES = 3;
+
+    private static double candidateOffset = Double.NaN;
+    private static int candidateCount;
+
     private HeadingHelper() {
+    }
+
+    private static void resetCandidate() {
+        candidateOffset = Double.NaN;
+        candidateCount = 0;
+    }
+
+    static void resetMountOffset(Context context) {
+        Prefs.sp(context).edit().remove(Prefs.COMPASS_OFFSET).apply();
+        resetCandidate();
     }
 
     static double resolve(Context context, double lat, double lon, long fixTime,
@@ -35,14 +53,63 @@ final class HeadingHelper {
         double prevHeading = Prefs.getDouble(p, Prefs.MOTION_HEADING, Double.NaN);
         long gap = prevTime > 0 ? now - prevTime : Long.MAX_VALUE;
 
-        double result = Double.NaN;
+        double compass = CompassHelper.heading();
+        boolean compassValid = HeadingMath.isValid(compass);
+        boolean slow = HeadingMath.isValid(speedMps)
+                && speedMps < COMPASS_STOP_SPEED_MPS;
+        boolean autoOffset = !Prefs.altManual(p);
+        if (!autoOffset) {
+            resetCandidate();
+        }
+        double mount = Prefs.getDouble(p, Prefs.COMPASS_OFFSET, Double.NaN);
+
+        if (autoOffset && !slow && compassValid
+                && HeadingMath.isValid(rawBearing)
+                && HeadingMath.isValid(speedMps)
+                && speedMps >= OFFSET_CHECK_MIN_SPEED_MPS) {
+            double observed = HeadingMath.normalize(compass - rawBearing);
+            if (HeadingMath.isValid(mount)) {
+                double diff = HeadingMath.angularDifference(mount, observed);
+                if (HeadingMath.isValid(diff)
+                        && diff > OFFSET_MATCH_TOLERANCE_DEG) {
+                    p.edit().remove(Prefs.COMPASS_OFFSET).apply();
+                    mount = Double.NaN;
+                    resetCandidate();
+                }
+            }
+            if (!HeadingMath.isValid(mount)
+                    && speedMps >= OFFSET_LEARN_MIN_SPEED_MPS) {
+                if (HeadingMath.isValid(candidateOffset)
+                        && HeadingMath.isValid(HeadingMath.angularDifference(
+                        candidateOffset, observed))
+                        && HeadingMath.angularDifference(candidateOffset, observed)
+                        <= OFFSET_STABLE_TOLERANCE_DEG) {
+                    candidateOffset = HeadingMath.circularLowPass(
+                            candidateOffset, observed, 0.35);
+                    candidateCount++;
+                } else {
+                    candidateOffset = observed;
+                    candidateCount = 1;
+                }
+                if (candidateCount >= OFFSET_STABLE_SAMPLES) {
+                    mount = candidateOffset;
+                    Prefs.putDouble(p, Prefs.COMPASS_OFFSET, mount);
+                    candidateCount = 0;
+                }
+            }
+        }
+        if (slow) {
+            resetCandidate();
+        }
+
+        double base = Double.NaN;
         if (HeadingMath.isValid(rawBearing)) {
             double raw = HeadingMath.normalize(rawBearing);
             if (HeadingMath.isValid(prevHeading) && gap >= 0
                     && gap <= RAW_FILTER_MAX_GAP_MS) {
-                result = HeadingMath.circularLowPass(prevHeading, raw, RAW_ALPHA);
+                base = HeadingMath.circularLowPass(prevHeading, raw, RAW_ALPHA);
             } else {
-                result = raw;
+                base = raw;
             }
         } else if (!Double.isNaN(prevLat) && !Double.isNaN(prevLon)
                 && prevTime > 0 && gap >= 1000L && gap <= DERIVE_MAX_GAP_MS
@@ -53,15 +120,36 @@ final class HeadingHelper {
                 if (HeadingMath.isValid(derived)) {
                     if (HeadingMath.isValid(prevHeading)
                             && gap <= DERIVE_FILTER_MAX_GAP_MS) {
-                        result = HeadingMath.circularLowPass(
+                        base = HeadingMath.circularLowPass(
                                 prevHeading, derived, DERIVED_ALPHA);
                     } else {
-                        result = derived;
+                        base = derived;
                     }
                 }
             }
         }
 
+        double result = Double.NaN;
+        if (compassValid && HeadingMath.isValid(mount)) {
+            double corrected = HeadingMath.normalize(compass - mount);
+            result = HeadingMath.isValid(prevHeading) && gap >= 0
+                    && gap <= RAW_FILTER_MAX_GAP_MS
+                    ? HeadingMath.circularLowPass(
+                    prevHeading, corrected, slow ? 0.40 : 0.65)
+                    : corrected;
+        } else if (slow && compassValid) {
+            result = HeadingMath.isValid(prevHeading) && gap >= 0
+                    && gap <= RAW_FILTER_MAX_GAP_MS
+                    ? HeadingMath.circularLowPass(prevHeading, compass, 0.45)
+                    : compass;
+        }
+
+        if (!HeadingMath.isValid(result) && HeadingMath.isValid(base)) {
+            result = base;
+        }
+        if (!HeadingMath.isValid(result) && compassValid) {
+            result = compass;
+        }
         if (!HeadingMath.isValid(result) && HeadingMath.isValid(prevHeading)
                 && prevTime > 0 && gap >= 0 && gap <= HOLD_MAX_GAP_MS) {
             result = prevHeading;

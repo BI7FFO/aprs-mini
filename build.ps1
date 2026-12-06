@@ -40,9 +40,9 @@ try {
     $Res = Join-Path $Build 'res'
     $ApkUnsigned = Join-Path $Build 'aprs-mini-unsigned.apk'
     $ApkAligned = Join-Path $Build 'aprs-mini-aligned.apk'
-    $ApkFinal = Join-Path $Build 'APRS-Mini-1.1.0.apk'
+    $ApkFinal = Join-Path $Build 'APRS-Mini-2.0.0.apk'
     $Dist = Join-Path $RootReal 'dist'
-    $DistFinal = Join-Path $Dist 'APRS-Mini-1.1.0.apk'
+    $DistFinal = Join-Path $Dist 'APRS-Mini-2.0.0.apk'
 
     foreach ($path in @($BuildTools, $D8Jar, $AndroidJar, $Java, $Javac)) {
         if (-not (Test-Path $path)) { throw "Missing build dependency: $path" }
@@ -75,8 +75,8 @@ try {
         --auto-add-overlay `
         --min-sdk-version 23 `
         --target-sdk-version 34 `
-        --version-code 2 `
-        --version-name '1.1.0'
+        --version-code 3 `
+        --version-name '2.0.0'
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
     $Sources = @(Get-ChildItem (Join-Path $App 'src\main\java') -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
@@ -104,6 +104,14 @@ try {
     try {
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
             $zip, (Join-Path $Dex 'classes.dex'), 'classes.dex') | Out-Null
+        $Assets = Join-Path $App 'src\main\assets'
+        if (Test-Path $Assets) {
+            Get-ChildItem $Assets -Recurse -File | ForEach-Object {
+                $relative = $_.FullName.Substring($Assets.Length + 1).Replace('\', '/')
+                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                    $zip, $_.FullName, ('assets/' + $relative)) | Out-Null
+            }
+        }
     } finally {
         $zip.Dispose()
     }

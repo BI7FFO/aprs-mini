@@ -3,6 +3,7 @@ package com.dsh.aprsmini;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -11,6 +12,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,15 +24,22 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputFilter;
+import android.text.Spannable;
 import android.text.SpannableString;
+import android.text.Layout;
+import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -45,13 +56,15 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class MainActivity extends Activity {
 
     private static final int PAGE_HOME = 0;
     private static final int PAGE_TIMER = 1;
-    private static final int PAGE_RECORDS = 2;
-    private static final int PAGE_SETTINGS = 3;
+    private static final int PAGE_SEND = 2;
+    private static final int PAGE_RECORDS = 3;
+    private static final int PAGE_SETTINGS = 4;
 
     private static final int REQ_LOCATION = 1001;
     private static final int REQ_NOTIFICATION = 1002;
@@ -68,8 +81,23 @@ public class MainActivity extends Activity {
     private SharedPreferences p;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService recordsExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "aprs-records");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
 
     private int currentPage = PAGE_HOME;
+    private volatile int recordsGeneration;
+    private Future<?> recordsTask;
+    private ScrollView recordsScrollView;
+    private RecordFilterSnapshot recordsSnapshot;
+    private final java.util.List<RecordEntry> recordsFiltered = new java.util.ArrayList<>();
+    private final java.util.List<Integer> recordStartOffsets = new java.util.ArrayList<>();
+    private int recordsRendered;
+    private boolean recordsUserScrolled;
+    private boolean recordsResetScrollOnApply;
     private int pendingAction = PENDING_NONE;
     private boolean suppress;
     private boolean receiverRegistered;
@@ -83,12 +111,59 @@ public class MainActivity extends Activity {
 
     private View pageHome;
     private View pageTimer;
+    private View pageSend;
     private View pageRecords;
     private View pageSettings;
     private TextView navHome;
     private TextView navTimer;
+    private TextView navSend;
     private TextView navRecords;
     private TextView navSettings;
+    private EditText etMsgTo;
+    private EditText etMsgText;
+    private TextView btnSendMessage;
+    private TextView tvMsgStatus;
+    private TextView tvMsgWarning;
+    private View lastMessageCard;
+    private TextView tvLastMessage;
+    private TextView tvLastAck;
+    private Runnable lastMessageLongPress;
+    private boolean lastMessageLongFired;
+    private boolean lastMessageTouchCancelled;
+    private float lastMessageDownX;
+    private float lastMessageDownY;
+    private CheckBox cbMsgNetwork;
+    private CheckBox cbMsgAudio;
+    private boolean messageInputValid = true;
+    private boolean messageTransportInitialized;
+    private boolean pendingMessageNetwork;
+    private boolean pendingMessageAudio;
+    private CheckBox cbMessageDelay;
+    private EditText etMessageDelaySeconds;
+    private CheckBox cbSendAck;
+    private CheckBox cbAutoReply;
+    private CheckBox cbMsgNotify;
+    private CheckBox cbParseOnlyOwn;
+    private CheckBox cbIgate;
+    private EditText etIgateCooldown;
+    private EditText etIgateComment;
+    private TextView tvIgateStatus;
+    private TextView tvIgateLegalNotice;
+    private View inAppNotificationBanner;
+    private TextView tvInAppNotificationTitle;
+    private TextView tvInAppNotificationText;
+    private Runnable inAppNotificationHide;
+    private static volatile MainActivity foregroundActivity;
+    private EditText etAutoReply;
+    private EditText etAutoReplyDelay;
+    private TextView tvAutoReplyWarning;
+    private boolean messageSending;
+    private Runnable pendingMessageSend;
+    private Runnable pendingMessageCountdown;
+    private int pendingMessageRemaining;
+    private String pendingMessageTo;
+    private String pendingMessageText;
+    private String pendingMessageId;
 
     private EditText etLon;
     private EditText etLat;
@@ -103,6 +178,8 @@ public class MainActivity extends Activity {
     private TextView tvFullHeader;
     private TextView tvCoordSource;
     private TextView tvAltMode;
+    private EditText tvCompassOffset;
+    private TextView btnResetCompassOffset;
     private TextView btnRelocate;
     private TextView btnRestorePath;
     private TextView tvMsgCount;
@@ -146,14 +223,32 @@ public class MainActivity extends Activity {
     private View audioPrecarrierBlock;
     private View audioParseBlock;
     private TextView tvNetworkStatus;
-    private LinearLayout recordsContainer;
+    private TextView recordsContainer;
     private TextView btnClearRecords;
+    private TextView btnSearchRecords;
+    private TextView btnClearSearchRecords;
+    private TextView recordsFilterStatus;
+    private CheckBox cbRecordsAudio;
+    private CheckBox cbRecordsNetwork;
+    private CheckBox cbRecordsDirected;
+    private CheckBox cbRecordsPosition;
+    private CheckBox cbRecordsReceived;
+    private CheckBox cbRecordsSent;
+    private String recordsSearchQuery = "";
     private NetworkReceiver networkReceiver;
     private String lastNetworkSignature = "";
     private boolean audioServiceRunning;
     private CheckBox cbFuzzy;
     private EditText etFuzzyRadius;
     private CheckBox cbOnlineAlt;
+    private boolean baroCalibrationAvailable;
+    private EditText etBaroCalibration;
+    private TextView btnBaroCalibrate;
+    private TextView tvBaroCalibrationHelp;
+    private CheckBox cbAutoGeoid;
+    private EditText etGeoidCalibration;
+    private TextView btnGeoidCalibrate;
+    private TextView tvGeoidCalibrationHelp;
     private TextView btnBatteryOpt;
     private TextView btnAppBattery;
     private TextView btnLocationSettings;
@@ -177,6 +272,7 @@ public class MainActivity extends Activity {
             } else if (BeaconService.ACTION_STATE.equals(action)) {
                 refreshTimerUi();
             } else if (RecordStore.ACTION_RECORD.equals(action)) {
+                refreshLastMessageCard();
                 if (currentPage == PAGE_RECORDS) {
                     refreshRecords();
                 }
@@ -208,6 +304,7 @@ public class MainActivity extends Activity {
         setupNavigation();
         setupHomeListeners();
         setupTimerListeners();
+        setupSendListeners();
         setupSettingsListeners();
         refreshAllUi();
         showPage(PAGE_HOME);
@@ -217,10 +314,13 @@ public class MainActivity extends Activity {
     private void bindViews() {
         pageHome = findViewById(R.id.page_home);
         pageTimer = findViewById(R.id.page_timer);
+        pageSend = findViewById(R.id.page_send);
         pageRecords = findViewById(R.id.page_records);
+        recordsScrollView = findViewById(R.id.page_records);
         pageSettings = findViewById(R.id.page_settings);
         navHome = findViewById(R.id.btn_nav_home);
         navTimer = findViewById(R.id.btn_nav_timer);
+        navSend = findViewById(R.id.btn_nav_send);
         navRecords = findViewById(R.id.btn_nav_records);
         navSettings = findViewById(R.id.btn_nav_settings);
 
@@ -237,6 +337,8 @@ public class MainActivity extends Activity {
         tvFullHeader = findViewById(R.id.tv_full_header);
         tvCoordSource = findViewById(R.id.tv_coord_source);
         tvAltMode = findViewById(R.id.tv_alt_mode);
+        tvCompassOffset = findViewById(R.id.tv_compass_offset);
+        btnResetCompassOffset = findViewById(R.id.btn_reset_compass_offset);
         btnRelocate = findViewById(R.id.btn_relocate);
         btnRestorePath = findViewById(R.id.btn_restore_path);
         tvMsgCount = findViewById(R.id.tv_msg_count);
@@ -281,10 +383,68 @@ public class MainActivity extends Activity {
         audioParseBlock = findViewById(R.id.audio_parse_block);
         tvNetworkStatus = findViewById(R.id.tv_network_status);
         recordsContainer = findViewById(R.id.records_container);
+        if (recordsScrollView != null) {
+            recordsScrollView.setOnScrollChangeListener((v, scrollX, scrollY, oldX, oldY) -> {
+                if (scrollY != oldY) {
+                    recordsUserScrolled = true;
+                }
+                maybeLoadMoreRecords();
+            });
+        }
         btnClearRecords = findViewById(R.id.btn_clear_records);
+        btnSearchRecords = findViewById(R.id.btn_search_records);
+        btnClearSearchRecords = findViewById(R.id.btn_clear_search_records);
+        recordsFilterStatus = findViewById(R.id.tv_records_filter_status);
+        cbRecordsAudio = findViewById(R.id.cb_records_audio);
+        cbRecordsNetwork = findViewById(R.id.cb_records_network);
+        cbRecordsDirected = findViewById(R.id.cb_records_directed);
+        cbRecordsPosition = findViewById(R.id.cb_records_position);
+        cbRecordsReceived = findViewById(R.id.cb_records_received);
+        cbRecordsSent = findViewById(R.id.cb_records_sent);
+        etMsgTo = findViewById(R.id.et_msg_to);
+        etMsgText = findViewById(R.id.et_msg_text);
+        btnSendMessage = findViewById(R.id.btn_send_message);
+        tvMsgStatus = findViewById(R.id.tv_msg_status);
+        tvMsgWarning = findViewById(R.id.tv_msg_warning);
+        lastMessageCard = findViewById(R.id.last_message_card);
+        tvLastMessage = findViewById(R.id.tv_last_message);
+        tvLastAck = findViewById(R.id.tv_last_ack);
+        cbMsgNetwork = findViewById(R.id.cb_msg_network);
+        cbMsgAudio = findViewById(R.id.cb_msg_audio);
+        cbMessageDelay = findViewById(R.id.cb_message_delay);
+        etMessageDelaySeconds = findViewById(R.id.et_message_delay_seconds);
+        cbSendAck = findViewById(R.id.cb_send_ack);
+        cbAutoReply = findViewById(R.id.cb_auto_reply);
+        cbMsgNotify = findViewById(R.id.cb_msg_notify);
+        cbParseOnlyOwn = findViewById(R.id.cb_parse_only_own);
+        cbIgate = findViewById(R.id.cb_igate);
+        etIgateCooldown = findViewById(R.id.et_igate_cooldown);
+        etIgateComment = findViewById(R.id.et_igate_comment);
+        tvIgateStatus = findViewById(R.id.tv_igate_status);
+        tvIgateLegalNotice = findViewById(R.id.tv_igate_legal_notice);
+        inAppNotificationBanner = findViewById(R.id.in_app_notification_banner);
+        tvInAppNotificationTitle = findViewById(R.id.tv_in_app_notification_title);
+        tvInAppNotificationText = findViewById(R.id.tv_in_app_notification_text);
+        inAppNotificationHide = this::hideInAppNotification;
+        if (inAppNotificationBanner != null) {
+            inAppNotificationBanner.setOnClickListener(v -> {
+                hideInAppNotification();
+                showPage(PAGE_RECORDS);
+            });
+        }
+        etAutoReply = findViewById(R.id.et_auto_reply);
+        etAutoReplyDelay = findViewById(R.id.et_auto_reply_delay);
+        tvAutoReplyWarning = findViewById(R.id.tv_auto_reply_warning);
         cbFuzzy = findViewById(R.id.cb_fuzzy);
         etFuzzyRadius = findViewById(R.id.et_fuzzy_radius);
         cbOnlineAlt = findViewById(R.id.cb_online_alt);
+        etBaroCalibration = findViewById(R.id.et_baro_calibration);
+        btnBaroCalibrate = findViewById(R.id.btn_baro_calibrate);
+        tvBaroCalibrationHelp = findViewById(R.id.tv_baro_calibration_help);
+        cbAutoGeoid = findViewById(R.id.cb_auto_geoid);
+        etGeoidCalibration = findViewById(R.id.et_geoid_calibration);
+        btnGeoidCalibrate = findViewById(R.id.btn_geoid_calibrate);
+        tvGeoidCalibrationHelp = findViewById(R.id.tv_geoid_calibration_help);
         btnBatteryOpt = findViewById(R.id.btn_battery_opt);
         btnAppBattery = findViewById(R.id.btn_app_battery);
         btnLocationSettings = findViewById(R.id.btn_location_settings);
@@ -335,32 +495,65 @@ public class MainActivity extends Activity {
         etCallsign.setText(Prefs.callsign(p));
         etSsid.setText(Prefs.ssidText(p));
         applySsidConstraints();
+        cbMessageDelay.setChecked(Prefs.msgDelayEnabled(p));
+        etMessageDelaySeconds.setText(String.valueOf(Prefs.msgDelaySeconds(p)));
+        setMessageDelayFieldsEnabled(cbMessageDelay.isChecked());
+        cbSendAck.setChecked(Prefs.sendAckEnabled(p));
+        cbAutoReply.setChecked(Prefs.autoReplyEnabled(p));
+        cbMsgNotify.setChecked(Prefs.msgNotifyEnabled(p));
+        cbParseOnlyOwn.setChecked(Prefs.parseOnlyOwnMessagesEnabled(p));
+        cbIgate.setChecked(Prefs.igateEnabled(p));
+        etIgateCooldown.setText(String.valueOf(Prefs.igateCooldownSeconds(p)));
+        etIgateComment.setText(Prefs.igateComment(p));
+        etAutoReply.setText(Prefs.autoReplyText(p));
+        etAutoReplyDelay.setText(String.valueOf(Prefs.autoReplyDelaySeconds(p)));
         btnIcon.setText(Icons.label(Prefs.icon(p)) + "   ▾");
         etServer.setText(Prefs.server(p));
         etPort.setText(Prefs.port(p));
         cbFuzzy.setChecked(Prefs.fuzzy(p));
         etFuzzyRadius.setText(Prefs.fuzzyRadius(p));
         cbOnlineAlt.setChecked(Prefs.onlineAltitude(p));
+        setupBaroCalibration();
+        cbAutoGeoid.setChecked(Prefs.autoGeoid(p));
+        cbAutoGeoid.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.AUTO_GEOID, isChecked);
+                updateGeoidCalibrationAvailability();
+            }
+        });
+        setupGeoidCalibration();
         setReduceFieldsEnabled(cbReduce.isChecked());
         setFuzzyFieldsEnabled(cbFuzzy.isChecked());
         suppress = false;
+        validateAutoReplyInput();
+        updateIgateUi();
     }
 
     private void setupNavigation() {
         navHome.setOnClickListener(v -> showPage(PAGE_HOME));
         navTimer.setOnClickListener(v -> showPage(PAGE_TIMER));
+        navSend.setOnClickListener(v -> showPage(PAGE_SEND));
         navRecords.setOnClickListener(v -> showPage(PAGE_RECORDS));
         navSettings.setOnClickListener(v -> showPage(PAGE_SETTINGS));
     }
 
     private void showPage(int page) {
         currentPage = page;
+        if (page != PAGE_RECORDS) {
+            recordsGeneration++;
+            if (recordsTask != null) {
+                recordsTask.cancel(true);
+                recordsTask = null;
+            }
+        }
         pageHome.setVisibility(page == PAGE_HOME ? View.VISIBLE : View.GONE);
         pageTimer.setVisibility(page == PAGE_TIMER ? View.VISIBLE : View.GONE);
+        pageSend.setVisibility(page == PAGE_SEND ? View.VISIBLE : View.GONE);
         pageRecords.setVisibility(page == PAGE_RECORDS ? View.VISIBLE : View.GONE);
         pageSettings.setVisibility(page == PAGE_SETTINGS ? View.VISIBLE : View.GONE);
         styleNav(navHome, page == PAGE_HOME);
         styleNav(navTimer, page == PAGE_TIMER);
+        styleNav(navSend, page == PAGE_SEND);
         styleNav(navRecords, page == PAGE_RECORDS);
         styleNav(navSettings, page == PAGE_SETTINGS);
         hideKeyboard();
@@ -368,13 +561,70 @@ public class MainActivity extends Activity {
             refreshHomeFromPrefs();
         } else if (page == PAGE_TIMER) {
             refreshTimerUi();
+        } else if (page == PAGE_SEND) {
+            refreshMessageTransportUi();
+            refreshLastMessageCard();
+            validateMessageInput();
+            if (tvMsgStatus != null && tvMsgStatus.getText().length() == 0) {
+                tvMsgStatus.setText(Prefs.msgDelayEnabled(p)
+                        ? "发送后可在 " + Prefs.msgDelaySeconds(p) + " 秒内撤回。"
+                        : "已关闭延迟，点击发送会立即发出。");
+            }
         } else if (page == PAGE_RECORDS) {
             refreshRecords();
         } else {
             updateIdentityPreview();
             refreshPermissionStatus();
         }
+        updateIgateUi();
         startLiveMotionIfNeeded();
+    }
+
+    static MainActivity foregroundActivity() {
+        MainActivity activity = foregroundActivity;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return null;
+        }
+        return activity;
+    }
+
+    void showInAppMessage(String from, String text) {
+        if (isFinishing() || isDestroyed()
+                || inAppNotificationBanner == null
+                || tvInAppNotificationTitle == null
+                || tvInAppNotificationText == null) {
+            return;
+        }
+        String sender = from == null || from.trim().isEmpty() ? "未知发件人" : from.trim();
+        tvInAppNotificationTitle.setText(sender);
+        tvInAppNotificationText.setText(text == null ? "" : text.trim());
+        inAppNotificationBanner.animate().cancel();
+        inAppNotificationBanner.setVisibility(View.VISIBLE);
+        inAppNotificationBanner.setAlpha(0f);
+        inAppNotificationBanner.setTranslationY(-dp(12));
+        inAppNotificationBanner.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180)
+                .start();
+        if (inAppNotificationHide != null) {
+            inAppNotificationBanner.removeCallbacks(inAppNotificationHide);
+            inAppNotificationBanner.postDelayed(inAppNotificationHide, 4000L);
+        }
+    }
+
+    private void hideInAppNotification() {
+        if (inAppNotificationBanner == null
+                || inAppNotificationBanner.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        inAppNotificationBanner.animate().cancel();
+        inAppNotificationBanner.animate()
+                .alpha(0f)
+                .translationY(-dp(12))
+                .setDuration(180)
+                .withEndAction(() -> inAppNotificationBanner.setVisibility(View.GONE))
+                .start();
     }
 
     private void styleNav(TextView view, boolean selected) {
@@ -457,6 +707,20 @@ public class MainActivity extends Activity {
                 lockCourseFromField();
             } else if (!hasFocus && !suppress) {
                 Prefs.put(p, Prefs.COURSE_TEXT, etCourse.getText().toString().trim());
+            }
+        });
+
+        tvCompassOffset.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    persistCompassOffsetFromText();
+                }
+            }
+        });
+        tvCompassOffset.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                normalizeCompassOffsetField();
             }
         });
 
@@ -551,6 +815,16 @@ public class MainActivity extends Activity {
         tvFullHeader.setOnClickListener(v -> showHeaderExamples());
         tvCoordSource.setOnClickListener(v -> togglePositionMode());
         tvAltMode.setOnClickListener(v -> toggleAltitudeMode());
+        btnResetCompassOffset.setOnClickListener(v -> {
+            double offset = Prefs.getDouble(p, Prefs.COMPASS_OFFSET, Double.NaN);
+            if (!HeadingMath.isValid(offset) || roundedSignedOffset(offset) == 0) {
+                Toast.makeText(this, "当前没有偏移量", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            HeadingHelper.resetMountOffset(this);
+            refreshCompassOffsetUi();
+            Toast.makeText(this, "方向偏移量已重置，将重新累计", Toast.LENGTH_SHORT).show();
+        });
         btnSend.setOnClickListener(v -> beginSend());
         updateFullHeader();
     }
@@ -580,12 +854,14 @@ public class MainActivity extends Activity {
             updateHomeBadges();
             Toast.makeText(this, "海拔、速度、方向已切到自动，正在刷新", Toast.LENGTH_SHORT).show();
             refreshAutoFields();
+            refreshCompassOffsetUi();
             startLiveMotionIfNeeded();
         } else {
             saveAltitudeText();
             Prefs.put(p, Prefs.SPEED_TEXT, etSpeed.getText().toString().trim());
             Prefs.put(p, Prefs.COURSE_TEXT, etCourse.getText().toString().trim());
             updateHomeBadges();
+            refreshCompassOffsetUi();
             startLiveMotionIfNeeded();
             Toast.makeText(this, "海拔、速度、方向已切到手动，当前值已锁定",
                     Toast.LENGTH_SHORT).show();
@@ -608,8 +884,10 @@ public class MainActivity extends Activity {
                 || (!cbAlwaysLocation.isChecked()
                 && speedManualEffective() && courseManualEffective())) {
             LocationHelper.stopLive();
+            CompassHelper.stop();
             return;
         }
+        CompassHelper.start(this);
         LocationHelper.startLive(this, fix -> {
             if (isFinishing() || isDestroyed()) {
                 return;
@@ -632,6 +910,7 @@ public class MainActivity extends Activity {
                     suppress = false;
                 }
             }
+            refreshCompassOffsetUi();
         });
     }
 
@@ -681,7 +960,7 @@ public class MainActivity extends Activity {
                             changed = true;
                         }
                         if (wantAltitude && !Prefs.altManual(p) && fix.hasAltitude()) {
-                            String alt = fix.altitudeText();
+                            String alt = formatAltitude(Math.max(0, fix.altitude));
                             Prefs.put(p, Prefs.ALT, alt);
                             etAlt.setText(alt);
                             changed = true;
@@ -768,7 +1047,771 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showMsgWarning(String message) {
+        tvMsgWarning.setText(message);
+        tvMsgWarning.setVisibility(View.VISIBLE);
+    }
+
+    private void hideMsgWarning() {
+        if (tvMsgWarning != null) {
+            tvMsgWarning.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateMessageSendState() {
+        if (pendingMessageSend != null) {
+            btnSendMessage.setEnabled(true);
+            btnSendMessage.setAlpha(1f);
+            return;
+        }
+        boolean transportSelected = cbMsgNetwork.isChecked() || cbMsgAudio.isChecked();
+        boolean enabled = messageInputValid && transportSelected;
+        btnSendMessage.setEnabled(enabled);
+        btnSendMessage.setAlpha(enabled ? 1f : 0.4f);
+    }
+
+    private void validateMessageInput() {
+        String value = etMsgText.getText().toString();
+        boolean bad = false;
+        int count = 0;
+        for (int i = 0; i < value.length(); ) {
+            int cp = Character.codePointAt(value, i);
+            i += Character.charCount(cp);
+            count++;
+            if (cp < 0x20 || cp > 0x7E || cp == '|' || cp == '~' || cp == '{') {
+                bad = true;
+            }
+        }
+        boolean overflow = count > 67;
+        messageInputValid = !bad && !overflow;
+        if (!messageInputValid) {
+            String warning;
+            if (bad && overflow) {
+                warning = "仅允许可打印 ASCII（不含 | ~ {），且消息最多 67 个字符。";
+            } else if (bad) {
+                warning = "仅允许可打印 ASCII（不含 | ~ {）。";
+            } else {
+                warning = "消息最多 67 个 ASCII 字符。";
+            }
+            showMsgWarning(warning);
+        } else {
+            hideMsgWarning();
+        }
+        updateMessageSendState();
+    }
+
+    private void setupSendListeners() {
+        btnSendMessage.setOnClickListener(v -> onSendMessageClicked());
+        lastMessageCard.setOnClickListener(v -> fillLastMessage(false));
+        lastMessageCard.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    lastMessageLongFired = false;
+                    lastMessageTouchCancelled = false;
+                    lastMessageDownX = event.getX();
+                    lastMessageDownY = event.getY();
+                    if (lastMessageLongPress != null) {
+                        main.removeCallbacks(lastMessageLongPress);
+                    }
+                    lastMessageLongPress = () -> {
+                        if (!lastMessageTouchCancelled) {
+                            lastMessageLongFired = true;
+                            fillLastMessage(true);
+                            v.performHapticFeedback(
+                                    android.view.HapticFeedbackConstants.LONG_PRESS);
+                        }
+                    };
+                    main.postDelayed(lastMessageLongPress, 500L);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (!lastMessageLongFired
+                            && (Math.abs(event.getX() - lastMessageDownX)
+                            > android.view.ViewConfiguration.get(this).getScaledTouchSlop()
+                            || Math.abs(event.getY() - lastMessageDownY)
+                            > android.view.ViewConfiguration.get(this).getScaledTouchSlop())) {
+                        lastMessageTouchCancelled = true;
+                        if (lastMessageLongPress != null) {
+                            main.removeCallbacks(lastMessageLongPress);
+                        }
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if (lastMessageLongPress != null) {
+                        main.removeCallbacks(lastMessageLongPress);
+                    }
+                    if (!lastMessageLongFired && !lastMessageTouchCancelled) {
+                        v.performClick();
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    lastMessageTouchCancelled = true;
+                    if (lastMessageLongPress != null) {
+                        main.removeCallbacks(lastMessageLongPress);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        refreshLastMessageCard();
+        etMsgText.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                validateMessageInput();
+            }
+        });
+        cbMsgNetwork.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppress) {
+                return;
+            }
+            if (!Prefs.useNetwork(p)) {
+                if (isChecked) {
+                    suppress = true;
+                    cbMsgNetwork.setChecked(false);
+                    suppress = false;
+                }
+                Toast.makeText(this, "在设置中开启网络方式才能勾选",
+                        Toast.LENGTH_SHORT).show();
+                updateMessageSendState();
+                return;
+            }
+            updateMessageSendState();
+        });
+        cbMsgAudio.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppress) {
+                return;
+            }
+            updateMessageSendState();
+        });
+        tvMsgStatus.setText(Prefs.msgDelayEnabled(p)
+                ? "发送后可在 " + Prefs.msgDelaySeconds(p) + " 秒内撤回。"
+                : "已关闭延迟，点击发送会立即发出。");
+    }
+
+    private void setMessageTransportOption(CheckBox box, boolean allowed) {
+        box.setEnabled(allowed);
+        box.setAlpha(allowed ? 1f : 0.4f);
+        box.setTextColor(getColor(allowed ? R.color.ink : R.color.muted));
+    }
+
+    private void refreshMessageTransportUi() {
+        boolean networkAllowed = Prefs.useNetwork(p);
+        boolean audioAllowed = AprsPacket.isAudioCompatibleSsid(Prefs.ssidText(p));
+        // Network stays clickable even when unavailable; a click explains why.
+        cbMsgNetwork.setEnabled(true);
+        cbMsgNetwork.setAlpha(networkAllowed ? 1f : 0.4f);
+        cbMsgNetwork.setTextColor(getColor(networkAllowed ? R.color.ink : R.color.muted));
+        setMessageTransportOption(cbMsgAudio, audioAllowed);
+        boolean previousSuppress = suppress;
+        suppress = true;
+        if (!networkAllowed) {
+            cbMsgNetwork.setChecked(false);
+        }
+        if (!audioAllowed) {
+            cbMsgAudio.setChecked(false);
+        }
+        if (!messageTransportInitialized) {
+            cbMsgNetwork.setChecked(networkAllowed);
+            cbMsgAudio.setChecked(audioAllowed);
+            messageTransportInitialized = true;
+        }
+        suppress = previousSuppress;
+        updateMessageSendState();
+    }
+
+    private int currentMessageDelaySeconds() {
+        try {
+            int value = Integer.parseInt(etMessageDelaySeconds.getText().toString().trim());
+            return Math.max(1, value);
+        } catch (NumberFormatException e) {
+            return Prefs.msgDelaySeconds(p);
+        }
+    }
+    private int currentAutoReplyDelaySeconds() {
+        try {
+            int value = Integer.parseInt(etAutoReplyDelay.getText().toString().trim());
+            return Math.max(0, Math.min(60, value));
+        } catch (NumberFormatException e) {
+            return Prefs.autoReplyDelaySeconds(p);
+        }
+    }
+
+    private void normalizeAutoReplyDelayField() {
+        int value = currentAutoReplyDelaySeconds();
+        suppress = true;
+        etAutoReplyDelay.setText(String.valueOf(value));
+        suppress = false;
+        Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS, String.valueOf(value));
+    }
+
+    private void validateAutoReplyInput() {
+        if (etAutoReply == null || tvAutoReplyWarning == null) {
+            return;
+        }
+        String text = etAutoReply.getText().toString();
+        boolean valid = AprsPacket.isValidMessageText(text);
+        boolean show = !valid && (!text.isEmpty() || cbAutoReply.isChecked());
+        if (!show) {
+            tvAutoReplyWarning.setVisibility(View.GONE);
+            return;
+        }
+        tvAutoReplyWarning.setText(text.isEmpty()
+                ? "自动回复内容为空，不会自动回复。"
+                : "字符不规范：自动回复只允许可打印 ASCII，最多 67 个字符，且不能包含 | ~ {；不会自动回复。");
+        tvAutoReplyWarning.setVisibility(View.VISIBLE);
+    }
+
+
+    private void enableIgateNow() {
+        if (!igateEligible()) {
+            return;
+        }
+        Prefs.putBool(p, Prefs.IGATE_ENABLED, true);
+        if (!cbAudioParse.isChecked()) {
+            suppress = true;
+            cbAudioParse.setChecked(true);
+            suppress = false;
+            Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
+        }
+        Prefs.putBool(p, Prefs.REDUCE, false);
+        suppress = true;
+        cbReduce.setChecked(false);
+        suppress = false;
+        forceIgateAutoPosition();
+        ensureMicPermission(true);
+        updateIgateUi();
+        startReceiversIfNeeded();
+        sendIgateBeaconNow(3);
+    }
+
+    private void forceIgateAutoPosition() {
+        boolean changed = Prefs.posManual(p);
+        if (changed) {
+            Prefs.putBool(p, Prefs.POS_MANUAL, false);
+        }
+        if (etLon != null) {
+            etLon.clearFocus();
+        }
+        if (etLat != null) {
+            etLat.clearFocus();
+        }
+        updateHomeBadges();
+        if (changed) {
+            refreshAutoFields();
+        }
+    }
+
+    private void stopTimerForIgateExit() {
+        if (Prefs.timerEnabled(p)) {
+            stopTimer();
+        }
+    }
+
+    private int currentIgateCooldownSeconds() {
+        try {
+            int value = Integer.parseInt(etIgateCooldown.getText().toString().trim());
+            return Math.max(0, Math.min(300, value));
+        } catch (NumberFormatException e) {
+            return Prefs.igateCooldownSeconds(p);
+        }
+    }
+
+    private void normalizeIgateCooldownField() {
+        int value = currentIgateCooldownSeconds();
+        suppress = true;
+        etIgateCooldown.setText(String.valueOf(value));
+        suppress = false;
+        Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS, String.valueOf(value));
+    }
+
+    private boolean igateEligible() {
+        return !Prefs.callsign(p).trim().isEmpty()
+                && "10".equals(AprsPacket.normalizeSsid(Prefs.ssidText(p)))
+                && "/r".equals(Prefs.icon(p))
+                && cbUseNetwork.isChecked()
+                && !cbUseAudio.isChecked()
+                && !cbFuzzy.isChecked()
+                && LocationHelper.hasFine(this);
+    }
+
+    private boolean igateActive() {
+        return Prefs.igateEnabled(p) && igateEligible();
+    }
+
+    private void updateIgateUi() {
+        if (cbIgate == null || tvIgateStatus == null || etIgateCooldown == null) {
+            return;
+        }
+        boolean eligible = igateEligible();
+        if (!eligible) {
+            if (cbIgate.isChecked()) {
+                suppress = true;
+                cbIgate.setChecked(false);
+                suppress = false;
+                Prefs.putBool(p, Prefs.IGATE_ENABLED, false);
+                stopTimerForIgateExit();
+            }
+            cbIgate.setEnabled(false);
+            cbIgate.setAlpha(0.4f);
+            etIgateCooldown.setEnabled(false);
+            String reason;
+            if (Prefs.callsign(p).trim().isEmpty()) {
+                reason = "iGate 需要先填写呼号。";
+            } else if (!"10".equals(AprsPacket.normalizeSsid(Prefs.ssidText(p)))) {
+                reason = "iGate 需要 SSID=10。";
+            } else if (!"/r".equals(Prefs.icon(p))) {
+                reason = "iGate 需要信号塔图标（/r Antenna）。";
+            } else if (!LocationHelper.hasAny(this)) {
+                reason = "iGate 需要位置权限。";
+            } else if (!LocationHelper.hasFine(this)) {
+                reason = "iGate 需要精确位置权限（仅粗略定位不够）。";
+            } else if (!cbUseNetwork.isChecked()) {
+                reason = "iGate 需要开启网络方式。";
+            } else if (cbUseAudio.isChecked()) {
+                reason = "iGate 需要关闭音频发送方式。";
+            } else {
+                reason = "iGate 需要关闭位置模糊。";
+            }
+            tvIgateStatus.setText(reason);
+        } else {
+            cbIgate.setEnabled(true);
+            cbIgate.setAlpha(1f);
+            etIgateCooldown.setEnabled(true);
+            if (cbIgate.isChecked()) {
+                if (!cbAudioParse.isChecked()) {
+                    suppress = true;
+                    cbAudioParse.setChecked(true);
+                    suppress = false;
+                    Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
+                }
+                tvIgateStatus.setText("iGate 已启用：仅上传，不下发；网络接收关闭，音频发送关闭，音频解析接收中。");
+            } else {
+                tvIgateStatus.setText("条件满足，可启用。仅上传，不下发。");
+            }
+        }
+        updateAudioControls(cbUseAudio.isChecked());
+        boolean active = eligible && cbIgate.isChecked();
+        if (active) {
+            if (Prefs.posManual(p)) {
+                Prefs.putBool(p, Prefs.POS_MANUAL, false);
+                updateHomeBadges();
+                refreshAutoFields();
+            }
+            if (Prefs.reduce(p)) {
+                Prefs.putBool(p, Prefs.REDUCE, false);
+            }
+            if (cbReduce.isChecked()) {
+                suppress = true;
+                cbReduce.setChecked(false);
+                suppress = false;
+            }
+            if (!Prefs.timerEnabled(p)) {
+                startTimerNow();
+            }
+        }
+        applyIgateLocks(active);
+    }
+
+    private void setIgateLocked(View view, boolean locked) {
+        if (view == null) {
+            return;
+        }
+        view.setEnabled(!locked);
+        view.setAlpha(locked ? 0.4f : 1f);
+    }
+
+    private void applyIgateLocks(boolean active) {
+        setIgateLocked(etSsid, active);
+        setIgateLocked(btnSaveSsid, active);
+        setIgateLocked(btnIcon, active);
+        setIgateLocked(cbUseNetwork, active);
+        setIgateLocked(cbUseAudio, active);
+        if (active) {
+            setIgateLocked(cbAudioParse, true);
+        }
+        setIgateLocked(btnTimerToggle, active);
+        setIgateLocked(cbReduce, active);
+        setIgateLocked(etSkipCount, active);
+        setIgateLocked(etMoveThreshold, active);
+        setIgateLocked(tvCoordSource, active);
+        setIgateLocked(etLon, active);
+        setIgateLocked(etLat, active);
+        setIgateLocked(cbFuzzy, active);
+        if (active) {
+            setIgateLocked(etFuzzyRadius, true);
+        } else {
+            cbFuzzy.setEnabled(true);
+            cbFuzzy.setAlpha(1f);
+            setFuzzyFieldsEnabled(cbFuzzy.isChecked());
+        }
+        if (active && cbAudioParse != null && !cbAudioParse.isChecked()) {
+            suppress = true;
+            cbAudioParse.setChecked(true);
+            suppress = false;
+            Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
+        }
+    }
+
+    private void sendIgateBeaconNow(int attemptsLeft) {
+        if (!igateActive() || attemptsLeft <= 0) {
+            return;
+        }
+        if (BeaconSender.isBusy()) {
+            getWindow().getDecorView().postDelayed(
+                    () -> sendIgateBeaconNow(attemptsLeft - 1), 1000L);
+            return;
+        }
+        BeaconSender.send(this, false, result -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            Toast.makeText(this, result.ok
+                            ? "iGate 已上传本机位置"
+                            : "iGate 位置上传失败：" + result.message,
+                    Toast.LENGTH_LONG).show();
+            refreshHomeFromPrefs();
+            refreshTimerUi();
+            applyIgateLocks(igateActive());
+        });
+    }
+
+    private void setMessageDelayFieldsEnabled(boolean enabled) {
+        etMessageDelaySeconds.setEnabled(enabled);
+        etMessageDelaySeconds.setAlpha(enabled ? 1f : 0.4f);
+        etMessageDelaySeconds.setTextColor(getColor(enabled ? R.color.ink : R.color.muted));
+    }
+
+    private void setMessageFieldsEnabled(boolean enabled, String waitingHint) {
+        etMsgTo.setEnabled(enabled);
+        etMsgText.setEnabled(enabled);
+        float alpha = enabled ? 1f : 0.4f;
+        etMsgTo.setAlpha(alpha);
+        etMsgText.setAlpha(alpha);
+        etMsgTo.setTextColor(getColor(enabled ? R.color.ink : R.color.muted));
+        etMsgText.setTextColor(getColor(enabled ? R.color.ink : R.color.muted));
+        etMsgTo.setHint("呼号或呼号-SSID");
+        etMsgText.setHint(enabled ? "" : waitingHint);
+    }
+
+    private void setSendButtonWithdrawing(boolean withdrawing) {
+        btnSendMessage.setBackgroundResource(withdrawing
+                ? R.drawable.bg_danger_btn
+                : R.drawable.bg_primary_btn);
+        btnSendMessage.setTextColor(getColor(R.color.white));
+    }
+
+    private void updatePendingMessageUi() {
+        btnSendMessage.setText("撤回（" + pendingMessageRemaining + "）");
+        setSendButtonWithdrawing(true);
+        etMsgText.setHint("等待倒计时结束");
+        tvMsgStatus.setText("等待发送；点“撤回”可取消。");
+    }
+
+    private void openSendTo(String call) {
+        if (pendingMessageSend != null) {
+            showPage(PAGE_SEND);
+            tvMsgStatus.setText("当前消息正在等待发送，请先撤回或等待完成。");
+            return;
+        }
+        showPage(PAGE_SEND);
+        hideMsgWarning();
+        etMsgTo.setText(AprsPacket.normalizeCallsign(call));
+        etMsgText.setText("");
+        setMessageFieldsEnabled(true, "");
+        etMsgTo.setSelection(etMsgTo.getText().length());
+        etMsgText.requestFocus();
+        tvMsgStatus.setText("已填入收信人，输入消息后点发送。");
+    }
+
+    private String newMessageId() {
+        return String.format(Locale.US, "%05d", System.currentTimeMillis() % 100000);
+    }
+
+    private boolean hasAckFor(String to, String id) {
+        if (to.isEmpty() || id.isEmpty()) {
+            return false;
+        }
+        String expected = "ack" + id;
+        for (RecordEntry entry : RecordStore.load(this)) {
+            if (entry.message == null) {
+                continue;
+            }
+            if (entry.message.trim().equalsIgnoreCase(expected)
+                    && AprsPacket.normalizeCallsign(entry.from)
+                    .equals(AprsPacket.normalizeCallsign(to))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void refreshLastMessageCard() {
+        if (lastMessageCard == null || tvLastMessage == null || tvLastAck == null) {
+            return;
+        }
+        String to = Prefs.lastMessageTo(p);
+        String text = Prefs.lastMessageText(p);
+        if (to.isEmpty() && text.isEmpty()) {
+            lastMessageCard.setVisibility(View.GONE);
+            return;
+        }
+        String id = Prefs.lastMessageId(p);
+        boolean acked = Prefs.lastMessageAcked(p);
+        if (!acked && hasAckFor(to, id)) {
+            Prefs.setLastMessageAcked(p);
+            acked = true;
+        }
+        lastMessageCard.setVisibility(View.VISIBLE);
+        tvLastMessage.setText("收信人：" + to + "\n消息：" + text);
+        if (acked) {
+            tvLastAck.setText("对方确认收到");
+            tvLastAck.setTextColor(getColor(R.color.green));
+        } else {
+            tvLastAck.setText("对方未确认收到（不代表对方未收到）");
+            tvLastAck.setTextColor(getColor(R.color.amber));
+        }
+    }
+
+    private void fillLastMessage(boolean includeText) {
+        String to = Prefs.lastMessageTo(p);
+        String text = Prefs.lastMessageText(p);
+        if (to.isEmpty() && text.isEmpty()) {
+            return;
+        }
+        if (pendingMessageSend != null) {
+            tvMsgStatus.setText("当前消息正在等待发送，请先撤回或等待完成。");
+            return;
+        }
+        etMsgTo.setText(to);
+        if (includeText) {
+            etMsgText.setText(text);
+        }
+        hideMsgWarning();
+        validateMessageInput();
+        etMsgTo.setSelection(etMsgTo.getText().length());
+        etMsgText.requestFocus();
+        tvMsgStatus.setText("已填入上一条收信人");
+    }
+
+    private void onSendMessageClicked() {
+        if (pendingMessageSend != null) {
+            undoPendingMessage();
+            return;
+        }
+        if (messageSending) {
+            tvMsgStatus.setText("上一条消息还在发送，请稍候");
+            return;
+        }
+        String to = AprsPacket.normalizeCallsign(etMsgTo.getText().toString());
+        String body = etMsgText.getText().toString().trim();
+        if (!AprsPacket.isValidAddressee(to)) {
+            tvMsgStatus.setText("收信人格式不正确：最多 9 个字母/数字，可带 -SSID");
+            return;
+        }
+        if (body.isEmpty()) {
+            tvMsgStatus.setText("请先填写消息内容");
+            return;
+        }
+        if (!AprsPacket.isValidMessageText(body)) {
+            tvMsgStatus.setText("消息只允许可打印 ASCII（不含 | ~ {），最多 67 个字符");
+            return;
+        }
+        boolean useNetwork = cbMsgNetwork.isChecked();
+        boolean useAudio = cbMsgAudio.isChecked();
+        if (!useNetwork && !useAudio) {
+            tvMsgStatus.setText("请至少选择一种发送方式");
+            return;
+        }
+
+        etMsgTo.setText("");
+        etMsgText.setText("");
+        hideMsgWarning();
+        final String messageId = newMessageId();
+        boolean delayed = cbMessageDelay.isChecked();
+        if (delayed) {
+            final String toSnapshot = to;
+            final String bodySnapshot = body;
+            final int seconds = currentMessageDelaySeconds();
+            pendingMessageTo = toSnapshot;
+            pendingMessageText = bodySnapshot;
+            pendingMessageId = messageId;
+            pendingMessageNetwork = useNetwork;
+            pendingMessageAudio = useAudio;
+            pendingMessageRemaining = seconds;
+            setMessageFieldsEnabled(false, "等待倒计时结束");
+            pendingMessageSend = () -> {
+                if (pendingMessageSend == null) {
+                    return;
+                }
+                String pendingTo = pendingMessageTo;
+                String pendingText = pendingMessageText;
+                String pendingId = pendingMessageId;
+                Runnable countdown = pendingMessageCountdown;
+                pendingMessageSend = null;
+                pendingMessageCountdown = null;
+                pendingMessageTo = null;
+                pendingMessageText = null;
+                pendingMessageId = null;
+                if (countdown != null) {
+                    main.removeCallbacks(countdown);
+                }
+                setMessageFieldsEnabled(true, "");
+                btnSendMessage.setText("发送");
+                setSendButtonWithdrawing(false);
+                sendMessageNow(pendingTo, pendingText,
+                        pendingMessageNetwork, pendingMessageAudio, pendingId);
+            };
+            pendingMessageCountdown = new Runnable() {
+                @Override
+                public void run() {
+                    if (pendingMessageSend == null) {
+                        return;
+                    }
+                    if (pendingMessageRemaining > 0) {
+                        pendingMessageRemaining--;
+                        updatePendingMessageUi();
+                        if (pendingMessageRemaining > 0) {
+                            main.postDelayed(this, 1000L);
+                        }
+                    }
+                }
+            };
+            updatePendingMessageUi();
+            main.postDelayed(pendingMessageSend, seconds * 1000L);
+            main.postDelayed(pendingMessageCountdown, 1000L);
+        } else {
+            btnSendMessage.setText("发送");
+            setSendButtonWithdrawing(false);
+            sendMessageNow(to, body, useNetwork, useAudio, messageId);
+        }
+    }
+
+    private void undoPendingMessage() {
+        if (pendingMessageSend == null) {
+            return;
+        }
+        main.removeCallbacks(pendingMessageSend);
+        main.removeCallbacks(pendingMessageCountdown);
+        pendingMessageSend = null;
+        pendingMessageCountdown = null;
+        String to = pendingMessageTo;
+        String body = pendingMessageText;
+        pendingMessageTo = null;
+        pendingMessageText = null;
+        pendingMessageId = null;
+        pendingMessageNetwork = false;
+        pendingMessageAudio = false;
+        setMessageFieldsEnabled(true, "");
+        hideMsgWarning();
+        etMsgTo.setText(to == null ? "" : to);
+        etMsgText.setText(body == null ? "" : body);
+        btnSendMessage.setText("发送");
+        setSendButtonWithdrawing(false);
+        tvMsgStatus.setText("已撤回，未发送。");
+    }
+
+    private void sendMessageNow(String to, String body, boolean useNetwork,
+                                boolean useAudio, String messageId) {
+        if (messageSending) {
+            tvMsgStatus.setText("上一条消息还在发送，请稍候");
+            return;
+        }
+        messageSending = true;
+        tvMsgStatus.setText("正在发送…");
+        io.execute(() -> {
+            MessageSender.Result result = MessageSender.send(this, to, body,
+                    useNetwork, useAudio, messageId);
+            main.post(() -> {
+                messageSending = false;
+                if (result.ok) {
+                    Prefs.setLastMessage(p, to, body, messageId);
+                    refreshLastMessageCard();
+                }
+                tvMsgStatus.setText(result.message);
+            });
+        });
+    }
+
     private void setupSettingsListeners() {
+        cbMessageDelay.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.MSG_DELAY_ENABLED, isChecked);
+                setMessageDelayFieldsEnabled(isChecked);
+            }
+        });
+        etMessageDelaySeconds.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    try {
+                        int value = Integer.parseInt(s.toString().trim());
+                        if (value >= 1) {
+                            Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(value));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        });
+        etMessageDelaySeconds.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                int value = currentMessageDelaySeconds();
+                etMessageDelaySeconds.setText(String.valueOf(value));
+                Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(value));
+            }
+        });
+
+        cbSendAck.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.SEND_ACK_ENABLED, isChecked);
+            }
+        });
+        cbAutoReply.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.AUTO_REPLY_ENABLED, isChecked);
+                validateAutoReplyInput();
+            }
+        });
+        cbMsgNotify.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.MSG_NOTIFY_ENABLED, isChecked);
+            }
+        });
+        cbParseOnlyOwn.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.PARSE_ONLY_OWN_MESSAGES, isChecked);
+            }
+        });
+        etAutoReply.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.AUTO_REPLY_TEXT, s.toString());
+                    validateAutoReplyInput();
+                }
+            }
+        });
+        etAutoReplyDelay.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    try {
+                        int value = Integer.parseInt(s.toString().trim());
+                        if (value >= 0 && value <= 60) {
+                            Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
+                                    String.valueOf(value));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        });
+        etAutoReplyDelay.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                normalizeAutoReplyDelayField();
+            }
+        });
+
         cbUseNetwork.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (suppress) {
                 return;
@@ -818,10 +1861,75 @@ public class MainActivity extends Activity {
         });
         cbAudioParse.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!suppress) {
+                if (!isChecked && igateActive()) {
+                    suppress = true;
+                    cbAudioParse.setChecked(true);
+                    suppress = false;
+                    Toast.makeText(this, "iGate 需要音频解析接收", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Prefs.putBool(p, Prefs.AUDIO_PARSE, isChecked);
                 startReceiversIfNeeded();
                 if (isChecked && cbUseAudio.isChecked()) {
                     ensureMicPermission(true);
+                }
+            }
+        });
+        cbIgate.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppress) {
+                return;
+            }
+            if (isChecked && !igateEligible()) {
+                suppress = true;
+                cbIgate.setChecked(false);
+                suppress = false;
+                updateIgateUi();
+                Toast.makeText(this, "iGate 需要 SSID=10、信号塔图标、网络开启、音频发送关闭",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (isChecked && !Prefs.igateLegalConfirmed(p)) {
+                suppress = true;
+                cbIgate.setChecked(false);
+                suppress = false;
+                updateIgateUi();
+                showIgateLegalGateDialog();
+                return;
+            }
+            if (isChecked) {
+                enableIgateNow();
+            } else {
+                Prefs.putBool(p, Prefs.IGATE_ENABLED, false);
+                stopTimerForIgateExit();
+                updateIgateUi();
+                startReceiversIfNeeded();
+            }
+        });
+        etIgateCooldown.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    try {
+                        int value = Integer.parseInt(s.toString().trim());
+                        if (value >= 0 && value <= 300) {
+                            Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS,
+                                    String.valueOf(value));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        });
+        etIgateCooldown.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                normalizeIgateCooldownField();
+            }
+        });
+        etIgateComment.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.IGATE_COMMENT, s.toString());
                 }
             }
         });
@@ -840,11 +1948,34 @@ public class MainActivity extends Activity {
         });
         tvGpl.setOnClickListener(v -> showGplDialog());
         setupLegalNotice();
-        btnClearRecords.setOnClickListener(v -> {
-            RecordStore.clear(this);
-            refreshRecords();
-            Toast.makeText(this, "收信记录已清空", Toast.LENGTH_SHORT).show();
+        setupIgateLegalNotice();
+        btnClearRecords.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("清空记录")
+                .setMessage("确定清空所有收信记录？此操作无法撤销。")
+                .setPositiveButton("清空", (d, which) -> {
+                    RecordStore.clear(this);
+                    refreshRecords();
+                    Toast.makeText(this, "收信记录已清空", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("取消", null)
+                .show());
+        btnSearchRecords.setOnClickListener(v -> showRecordsSearchDialog());
+        btnClearSearchRecords.setOnClickListener(v -> {
+            if (recordsSearchQuery.isEmpty()) {
+                Toast.makeText(this, "当前没有搜索条件", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            recordsSearchQuery = "";
+            refreshRecords(true);
+            Toast.makeText(this, "已清空搜索", Toast.LENGTH_SHORT).show();
         });
+        View.OnClickListener recordsFilterListener = v -> refreshRecords(true);
+        cbRecordsAudio.setOnClickListener(recordsFilterListener);
+        cbRecordsNetwork.setOnClickListener(recordsFilterListener);
+        cbRecordsDirected.setOnClickListener(recordsFilterListener);
+        cbRecordsPosition.setOnClickListener(recordsFilterListener);
+        cbRecordsReceived.setOnClickListener(recordsFilterListener);
+        cbRecordsSent.setOnClickListener(recordsFilterListener);
 
         InputFilter callsignFilter = (source, start, end, dest, dstart, dend) -> {
             if (source == null) {
@@ -996,16 +2127,18 @@ public class MainActivity extends Activity {
         if (audioPrecarrierBlock == null || audioParseBlock == null) {
             return;
         }
+        boolean igateOn = igateActive();
+        boolean receiveEnabled = audioEnabled || igateOn;
         float alpha = audioEnabled ? 1f : 0.38f;
         audioPrecarrierBlock.setAlpha(alpha);
-        audioParseBlock.setAlpha(alpha);
+        audioParseBlock.setAlpha(receiveEnabled ? 1f : 0.38f);
         etPreCarrier.setEnabled(audioEnabled);
         etPreCarrier.setFocusable(audioEnabled);
         etPreCarrier.setClickable(audioEnabled);
-        cbAudioParse.setEnabled(audioEnabled);
-        levelMeter.setEnabled(audioEnabled);
-        tvLevelLabel.setTextColor(getColor(audioEnabled ? R.color.ink : R.color.muted));
-        cbAudioParse.setTextColor(getColor(audioEnabled ? R.color.ink : R.color.muted));
+        cbAudioParse.setEnabled(receiveEnabled);
+        levelMeter.setEnabled(receiveEnabled);
+        tvLevelLabel.setTextColor(getColor(receiveEnabled ? R.color.ink : R.color.muted));
+        cbAudioParse.setTextColor(getColor(receiveEnabled ? R.color.ink : R.color.muted));
         if (!audioEnabled) {
             etPreCarrier.clearFocus();
         }
@@ -1016,12 +2149,15 @@ public class MainActivity extends Activity {
         if (tvMicStatus == null) {
             return;
         }
-        if (!cbUseAudio.isChecked()) {
+        boolean igateOn = igateActive();
+        if (!cbUseAudio.isChecked() && !igateOn) {
             tvMicStatus.setText("音频接收未启用；勾选音频后才会请求麦克风权限。");
             return;
         }
         if (!cbAudioParse.isChecked()) {
-            tvMicStatus.setText("音频解析已关闭，麦克风未占用；音频发送仍可用。");
+            tvMicStatus.setText(igateOn
+                    ? "iGate 需要开启音频解析才能接收射频。"
+                    : "音频解析已关闭，麦克风未占用；音频发送仍可用。");
             return;
         }
         boolean granted = Build.VERSION.SDK_INT < 23
@@ -1037,7 +2173,10 @@ public class MainActivity extends Activity {
     }
 
     private void startReceiversIfNeeded() {
-        if (!cbUseAudio.isChecked() || !cbAudioParse.isChecked()) {
+        boolean igateOn = igateActive();
+        boolean audioReceiveWanted = cbAudioParse.isChecked()
+                && (cbUseAudio.isChecked() || igateOn);
+        if (!audioReceiveWanted) {
             stopAudioService();
         } else if (Build.VERSION.SDK_INT < 23
                 || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -1048,14 +2187,19 @@ public class MainActivity extends Activity {
         }
 
         boolean networkWanted = cbUseNetwork.isChecked()
+                && !igateOn
                 && !Prefs.callsign(p).trim().isEmpty();
         if (!networkWanted) {
             if (networkReceiver != null) {
                 stopNetworkReceiver();
             }
             if (tvNetworkStatus != null) {
-                tvNetworkStatus.setText(cbUseNetwork.isChecked()
-                        ? "网络接收等待呼号。" : "网络接收未启用。");
+                if (igateOn) {
+                    tvNetworkStatus.setText("iGate 仅上传，网络接收已关闭。");
+                } else {
+                    tvNetworkStatus.setText(cbUseNetwork.isChecked()
+                            ? "网络接收等待呼号。" : "网络接收未启用。");
+                }
             }
         } else {
             String signature = networkSignature();
@@ -1085,6 +2229,7 @@ public class MainActivity extends Activity {
             }
         }
         updateMicStatus();
+        updateIgateUi();
     }
 
     private String networkSignature() {
@@ -1137,44 +2282,387 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showRecordsSearchDialog() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(recordsSearchQuery);
+        input.setSelection(input.getText().length());
+        input.setHint("输入任意文本");
+        input.setPadding(dp(20), dp(8), dp(20), dp(8));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("搜索记录")
+                .setView(input)
+                .setPositiveButton("搜索", (d, which) -> {
+                    recordsSearchQuery = input.getText().toString().trim();
+                    refreshRecords(true);
+                })
+                .setNeutralButton("清除", (d, which) -> {
+                    recordsSearchQuery = "";
+                    refreshRecords(true);
+                })
+                .setNegativeButton("取消", null)
+                .create();
+        dialog.setOnShowListener(d -> input.postDelayed(() -> {
+            input.requestFocus();
+            InputMethodManager imm = (InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+            }
+        }, 100));
+        dialog.show();
+    }
+
+    private boolean recordMatchesDisplay(RecordEntry entry,
+                                         RecordFilterSnapshot snapshot) {
+        String transport = entry.transport == null
+                ? "" : entry.transport.toLowerCase(Locale.US);
+        String type = entry.type == null ? "" : entry.type;
+        boolean audio = transport.contains("音频") || transport.contains("audio");
+        boolean network = transport.contains("网络") || transport.contains("network");
+        boolean directed = type.contains("定向");
+        boolean position = entry.hasPosition || type.contains("位置");
+        return (snapshot.audio && audio)
+                || (snapshot.network && network)
+                || (snapshot.directed && directed)
+                || (snapshot.position && position);
+    }
+
+    private String recordSearchText(RecordEntry entry) {
+        StringBuilder b = new StringBuilder();
+        b.append(entry.transport).append(' ')
+                .append(entry.type).append(' ')
+                .append(entry.from).append(' ')
+                .append(entry.to).append(' ')
+                .append(entry.comment).append(' ')
+                .append(entry.message).append(' ')
+                .append(entry.raw);
+        if (entry.time > 0) {
+            b.append(' ').append(new SimpleDateFormat(
+                    "MM-dd HH:mm:ss", Locale.CHINA).format(new Date(entry.time)));
+        }
+        if (entry.hasPosition) {
+            b.append(' ').append(String.format(Locale.US, "%.6f %.6f",
+                    entry.lat, entry.lon));
+        }
+        return b.toString().toLowerCase(Locale.US);
+    }
+
+    private void updateRecordsFilterStatus(int shown, int total) {
+        if (recordsFilterStatus == null) {
+            return;
+        }
+        StringBuilder selected = new StringBuilder();
+        if (cbRecordsAudio.isChecked()) {
+            selected.append("音频");
+        }
+        if (cbRecordsNetwork.isChecked()) {
+            if (selected.length() > 0) selected.append('、');
+            selected.append("网络");
+        }
+        if (cbRecordsDirected.isChecked()) {
+            if (selected.length() > 0) selected.append('、');
+            selected.append("定向消息");
+        }
+        if (cbRecordsPosition.isChecked()) {
+            if (selected.length() > 0) selected.append('、');
+            selected.append("位置");
+        }
+        if (cbRecordsReceived.isChecked()) {
+            if (selected.length() > 0) selected.append('、');
+            selected.append("收取");
+        }
+        if (cbRecordsSent.isChecked()) {
+            if (selected.length() > 0) selected.append('、');
+            selected.append("发送");
+        }
+        String prefix;
+        if (selected.length() == 0) {
+            prefix = "显示：未选择内容";
+        } else if (cbRecordsAudio.isChecked() && cbRecordsNetwork.isChecked()
+                && cbRecordsDirected.isChecked() && cbRecordsPosition.isChecked()
+                && cbRecordsReceived.isChecked() && cbRecordsSent.isChecked()) {
+            prefix = "显示：全部内容";
+        } else {
+            prefix = "显示：" + selected;
+        }
+        StringBuilder status = new StringBuilder(prefix);
+        if (!recordsSearchQuery.isEmpty()) {
+            status.append(" · 搜索：").append(recordsSearchQuery);
+        }
+        status.append(" · ").append(shown).append('/').append(total).append(" 条");
+        recordsFilterStatus.setText(status.toString());
+    }
+
+    private static final class RecordFilterSnapshot {
+        final boolean audio;
+        final boolean network;
+        final boolean directed;
+        final boolean position;
+        final boolean received;
+        final boolean sent;
+        final String query;
+        final String ownSource;
+        final int inkColor;
+        final int mutedColor;
+        final int greenColor;
+        final int amberColor;
+
+        RecordFilterSnapshot(boolean audio, boolean network, boolean directed,
+                             boolean position, boolean received, boolean sent,
+                             String query, String ownSource,
+                             int inkColor, int mutedColor,
+                             int greenColor, int amberColor) {
+            this.audio = audio;
+            this.network = network;
+            this.directed = directed;
+            this.position = position;
+            this.received = received;
+            this.sent = sent;
+            this.query = query;
+            this.ownSource = ownSource;
+            this.inkColor = inkColor;
+            this.mutedColor = mutedColor;
+            this.greenColor = greenColor;
+            this.amberColor = amberColor;
+        }
+
+        boolean anySelected() {
+            return audio || network || directed || position;
+        }
+
+        boolean anyDirection() {
+            return received || sent;
+        }
+    }
+
+    private static final class RecordRenderResult {
+        static final int MODE_EMPTY_ALL = 0;
+        static final int MODE_NO_CONTENT = 1;
+        static final int MODE_NO_DIRECTION = 2;
+        static final int MODE_NO_MATCH = 3;
+        static final int MODE_DATA = 4;
+
+        final int mode;
+        final java.util.List<RecordEntry> entries;
+        final int total;
+
+        RecordRenderResult(int mode, java.util.List<RecordEntry> entries, int total) {
+            this.mode = mode;
+            this.entries = entries;
+            this.total = total;
+        }
+
+        int shown() {
+            return entries == null ? 0 : entries.size();
+        }
+    }
+
+    /**
+     * Shows the records page immediately with a loading line, then loads,
+     * filters and lays out the records on one low-priority worker.  The UI
+     * thread is never asked to parse the JSON or build the long Spannable.
+     */
     private void refreshRecords() {
-        if (recordsContainer == null) {
+        refreshRecords(false);
+    }
+
+    private void refreshRecords(boolean resetScroll) {
+        if (recordsContainer == null || currentPage != PAGE_RECORDS) {
             return;
         }
-        recordsContainer.removeAllViews();
-        java.util.List<RecordEntry> list = RecordStore.load(this);
+        recordsResetScrollOnApply = resetScroll;
+        final int generation = ++recordsGeneration;
+        if (recordsTask != null) {
+            recordsTask.cancel(true);
+        }
+        if (recordsRendered == 0 || recordsContainer.getText().length() == 0) {
+            recordsContainer.setTextColor(getColor(R.color.muted));
+            recordsContainer.setText("正在加载记录…");
+        }
+        recordsFiltered.clear();
+        recordStartOffsets.clear();
+        recordsRendered = 0;
+        recordsUserScrolled = false;
+        if (recordsFilterStatus != null) {
+            recordsFilterStatus.setText("正在加载记录…");
+        }
+        final RecordFilterSnapshot snapshot = new RecordFilterSnapshot(
+                cbRecordsAudio.isChecked(),
+                cbRecordsNetwork.isChecked(),
+                cbRecordsDirected.isChecked(),
+                cbRecordsPosition.isChecked(),
+                cbRecordsReceived.isChecked(),
+                cbRecordsSent.isChecked(),
+                recordsSearchQuery.trim().toLowerCase(Locale.US),
+                AprsPacket.normalizeCallsign(
+                        AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p))),
+                getColor(R.color.ink),
+                getColor(R.color.muted),
+                getColor(R.color.green),
+                getColor(R.color.amber));
+        recordsSnapshot = snapshot;
+        recordsTask = recordsExecutor.submit(() -> {
+            RecordRenderResult result = loadRecordsForDisplay(snapshot, generation);
+            if (result == null) {
+                return;
+            }
+            runOnUiThread(() -> applyRecordsResult(result, generation));
+        });
+    }
+
+    private RecordRenderResult loadRecordsForDisplay(RecordFilterSnapshot snapshot,
+                                                      int generation) {
+        java.util.List<RecordEntry> all = RecordStore.load(this);
+        if (Thread.currentThread().isInterrupted() || generation != recordsGeneration) {
+            return null;
+        }
+        java.util.List<RecordEntry> list = new java.util.ArrayList<>();
+        if (snapshot.anySelected() && snapshot.anyDirection()) {
+            int index = 0;
+            for (RecordEntry entry : all) {
+                if ((index++ & 15) == 0) {
+                    Thread.yield();
+                    if (Thread.currentThread().isInterrupted()
+                            || generation != recordsGeneration) {
+                        return null;
+                    }
+                }
+                boolean own = !snapshot.ownSource.isEmpty()
+                        && snapshot.ownSource.equals(
+                        AprsPacket.normalizeCallsign(entry.from));
+                if (own && !snapshot.sent) {
+                    continue;
+                }
+                if (!own && !snapshot.received) {
+                    continue;
+                }
+                if (!recordMatchesDisplay(entry, snapshot)) {
+                    continue;
+                }
+                if (!snapshot.query.isEmpty()
+                        && !recordSearchText(entry).contains(snapshot.query)) {
+                    continue;
+                }
+                list.add(entry);
+            }
+        }
+        if (all.isEmpty()) {
+            return new RecordRenderResult(RecordRenderResult.MODE_EMPTY_ALL,
+                    java.util.Collections.emptyList(), 0);
+        }
+        if (!snapshot.anySelected()) {
+            return new RecordRenderResult(RecordRenderResult.MODE_NO_CONTENT,
+                    java.util.Collections.emptyList(), all.size());
+        }
+        if (!snapshot.anyDirection()) {
+            return new RecordRenderResult(RecordRenderResult.MODE_NO_DIRECTION,
+                    java.util.Collections.emptyList(), all.size());
+        }
         if (list.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("暂无记录。音频收到并解析成功的 APRS 信号，或网络收到发给本机呼号-SSID 的定向消息，会显示在这里。");
-            empty.setTextColor(getColor(R.color.muted));
-            empty.setTextSize(12);
-            empty.setPadding(0, dp(8), 0, dp(8));
-            recordsContainer.addView(empty);
+            return new RecordRenderResult(RecordRenderResult.MODE_NO_MATCH,
+                    java.util.Collections.emptyList(), all.size());
+        }
+        return new RecordRenderResult(RecordRenderResult.MODE_DATA,
+                list, all.size());
+    }
+
+    private void applyRecordsResult(RecordRenderResult result, int generation) {
+        if (generation != recordsGeneration || currentPage != PAGE_RECORDS
+                || isFinishing() || isDestroyed()) {
             return;
         }
+        int targetScroll = recordsResetScrollOnApply || recordsScrollView == null
+                ? 0 : recordsScrollView.getScrollY();
+        recordsFiltered.clear();
+        if (result.entries != null) {
+            recordsFiltered.addAll(result.entries);
+        }
+        recordStartOffsets.clear();
+        recordsRendered = 0;
+        recordsUserScrolled = false;
+        updateRecordsFilterStatus(result.shown(), result.total);
+        if (result.mode == RecordRenderResult.MODE_EMPTY_ALL) {
+            recordsContainer.setTextColor(getColor(R.color.muted));
+            recordsContainer.setText("暂无记录。音频收到并解析成功的 APRS 信号，或网络收到发给本机呼号-SSID 的定向消息，会显示在这里。");
+            restoreRecordsScroll(targetScroll);
+            return;
+        }
+        if (result.mode == RecordRenderResult.MODE_NO_CONTENT) {
+            recordsContainer.setTextColor(getColor(R.color.muted));
+            recordsContainer.setText("四个内容选项都未勾选，记录已隐藏。勾选音频、网络、定向消息或位置后再查看。");
+            restoreRecordsScroll(targetScroll);
+            return;
+        }
+        if (result.mode == RecordRenderResult.MODE_NO_DIRECTION) {
+            recordsContainer.setTextColor(getColor(R.color.muted));
+            recordsContainer.setText("收取和发送都未勾选，记录已隐藏。勾选后再查看。");
+            restoreRecordsScroll(targetScroll);
+            return;
+        }
+        if (result.mode == RecordRenderResult.MODE_NO_MATCH) {
+            recordsContainer.setTextColor(getColor(R.color.muted));
+            recordsContainer.setText("没有符合当前搜索或显示条件的记录。");
+            restoreRecordsScroll(targetScroll);
+            return;
+        }
+        recordsContainer.setTextColor(getColor(R.color.ink));
+        recordsContainer.setText("");
+        recordsContainer.setMovementMethod(LinkMovementMethod.getInstance());
+        appendRecordBatch();
+        restoreRecordsScroll(targetScroll);
+    }
+
+    private void restoreRecordsScroll(int targetY) {
+        if (recordsScrollView == null) {
+            return;
+        }
+        recordsScrollView.post(() -> {
+            int max = 0;
+            if (recordsScrollView.getChildCount() > 0) {
+                max = Math.max(0, recordsScrollView.getChildAt(0).getHeight()
+                        - recordsScrollView.getHeight());
+            }
+            recordsScrollView.scrollTo(0, Math.max(0, Math.min(targetY, max)));
+        });
+    }
+
+    private void appendRecordBatch() {
+        if (recordsSnapshot == null || recordsRendered >= recordsFiltered.size()) {
+            return;
+        }
+        int start = recordsRendered;
+        int end = Math.min(start + 20, recordsFiltered.size());
+        int base = recordsContainer.length();
+        java.util.List<Integer> localStarts = new java.util.ArrayList<>();
+        SpannableStringBuilder block = buildRecordsBlock(start, end, localStarts);
+        for (int i = 0; i < localStarts.size(); i++) {
+            recordStartOffsets.add(base + localStarts.get(i));
+        }
+        recordsContainer.append(block);
+        recordsRendered = end;
+    }
+
+    private SpannableStringBuilder buildRecordsBlock(int start, int end,
+                                                      java.util.List<Integer> localStarts) {
         SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA);
-        for (RecordEntry entry : list) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setBackgroundResource(R.drawable.bg_status);
-            row.setPadding(dp(10), dp(8), dp(10), dp(8));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(7);
-            row.setLayoutParams(lp);
-
-            TextView title = new TextView(this);
-            title.setText(entry.transport + " · " + entry.type + " · "
-                    + fmt.format(new Date(entry.time)));
-            title.setTextColor(getColor(R.color.green));
-            title.setTextSize(12);
-            title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            row.addView(title);
-
-            TextView info = new TextView(this);
-            StringBuilder text = new StringBuilder();
-            text.append("发信：").append(entry.from);
+        SpannableStringBuilder text = new SpannableStringBuilder();
+        for (int i = start; i < end; i++) {
+            RecordEntry entry = recordsFiltered.get(i);
+            final String replyTo = AprsPacket.normalizeCallsign(entry.from);
+            boolean own = !recordsSnapshot.ownSource.isEmpty()
+                    && recordsSnapshot.ownSource.equals(
+                    AprsPacket.normalizeCallsign(entry.from));
+            int itemStart = text.length();
+            localStarts.add(itemStart);
+            text.append(entry.transport).append(" · ").append(entry.type)
+                    .append(" · ").append(fmt.format(new Date(entry.time)));
+            text.setSpan(new ForegroundColorSpan(own
+                            ? recordsSnapshot.amberColor : recordsSnapshot.greenColor),
+                    itemStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new StyleSpan(android.graphics.Typeface.BOLD),
+                    itemStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.append("\n发信：").append(entry.from);
             if (entry.to != null && !entry.to.isEmpty()) {
                 text.append("   收信：").append(entry.to);
             }
@@ -1192,15 +2680,60 @@ public class MainActivity extends Activity {
             if (entry.raw != null && !entry.raw.isEmpty()) {
                 text.append("\n原始：").append(entry.raw);
             }
-            info.setText(text.toString());
-            info.setTextColor(getColor(R.color.ink));
-            info.setTextSize(11);
-            info.setTypeface(android.graphics.Typeface.MONOSPACE);
-            info.setTextIsSelectable(true);
-            info.setPadding(0, dp(3), 0, 0);
-            row.addView(info);
-            recordsContainer.addView(row);
+            text.append("\n\n");
+            text.setSpan(new ClickableSpan() {
+                @Override
+                public void onClick(View widget) {
+                    openSendTo(replyTo);
+                }
+
+                @Override
+                public void updateDrawState(TextPaint ds) {
+                    ds.setUnderlineText(false);
+                }
+            }, itemStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        return text;
+    }
+
+    private void maybeLoadMoreRecords() {
+        if (!recordsUserScrolled || recordsScrollView == null
+                || recordsContainer == null || recordsSnapshot == null
+                || recordsRendered >= recordsFiltered.size()) {
+            return;
+        }
+        Layout layout = recordsContainer.getLayout();
+        if (layout == null) {
+            return;
+        }
+        int bottom = recordsScrollView.getScrollY() + recordsScrollView.getHeight()
+                - recordsScrollView.getPaddingBottom();
+        int line = layout.getLineForVertical(Math.max(0, bottom));
+        int charOffset = layout.getLineStart(line);
+        int index = findRecordIndex(recordStartOffsets, charOffset);
+        if (index < 0) {
+            return;
+        }
+        int remainingInLoadedPage = recordsRendered - (index + 1);
+        if (remainingInLoadedPage <= 10) {
+            appendRecordBatch();
+        }
+    }
+
+    private int findRecordIndex(java.util.List<Integer> starts, int charOffset) {
+        int low = 0;
+        int high = starts.size() - 1;
+        int answer = -1;
+        while (low <= high) {
+            int mid = (low + high) >>> 1;
+            if (starts.get(mid) <= charOffset) {
+                answer = mid;
+                low = mid + 1;
+            } else {
+                high = mid - 1;
+            }
+        }
+        return answer;
     }
 
     private int dp(int value) {
@@ -1263,6 +2796,311 @@ public class MainActivity extends Activity {
         tvLegalNotice.setText(span);
         tvLegalNotice.setMovementMethod(LinkMovementMethod.getInstance());
         tvLegalNotice.setHighlightColor(Color.TRANSPARENT);
+    }
+
+    private void setupIgateLegalNotice() {
+        if (tvIgateLegalNotice == null) {
+            return;
+        }
+        String text = "iGate 是把收到的射频 APRS 数据单向转发到 APRS-IS 的接收网关，不发射射频，也不向 RF 下发。使用 iGate 功能需遵守业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。";
+        SpannableString span = new SpannableString(text);
+        addLegalSpan(span, "业余无线电台管理", this::showIgateRadioLegalDialog);
+        addLegalSpan(span, "个人信息与数据保护", this::showIgateDataLegalDialog);
+        addLegalSpan(span, "APRS-IS iGate 规范", this::showIgateSpecDialog);
+        tvIgateLegalNotice.setText(span);
+        tvIgateLegalNotice.setMovementMethod(LinkMovementMethod.getInstance());
+        tvIgateLegalNotice.setHighlightColor(Color.TRANSPARENT);
+    }
+
+    private String igateTermTitle(int index) {
+        if (index == 0) {
+            return "业余无线电台与 iGate（摘要）";
+        }
+        if (index == 1) {
+            return "iGate 数据与隐私（摘要）";
+        }
+        return "APRS-IS iGate 规范（摘要）";
+    }
+
+    private String igateTermBody(int index) {
+        if (index == 0) {
+            return "业余无线电台与 iGate（摘要）\n\n"
+                    + "1. iGate 的接收型上传不发射射频，但接收机、业余电台的设置和使用仍可能受当地业余无线电管理规定约束。\n"
+                    + "2. 应使用本人合法呼号和有效操作资格；不得冒用他人呼号，不得接收、传播依法禁止接收的内容。\n"
+                    + "3. 不同国家和地区对收信机、业余电台和网络网关的管理口径可能不同；如有疑问，应先咨询当地无线电管理机构。\n"
+                    + "4. 相关依据包括《中华人民共和国无线电管理条例》《业余无线电台管理办法》等。\n\n"
+                    + "本摘要仅供理解，不构成法律意见；具体以现行法规和当地无线电管理机构要求为准。";
+        }
+        if (index == 1) {
+            return "iGate 数据与隐私（摘要）\n\n"
+                    + "1. APRS 呼号、位置、路径、短信和状态可能与其他信息结合识别到个人；把射频数据上传到公开 APRS-IS 属于收集、传输和公开处理。\n"
+                    + "2. 应遵循合法、正当、必要和诚信原则，只上传实现 iGate 目的所需的数据，不额外收集、拼接或公开敏感信息。\n"
+                    + "3. 接收和上传他人数据时，应尊重通信秘密、个人信息权益和当地数据保护规定；不得用于跟踪、骚扰或其他违法用途。\n"
+                    + "4. 使用境外 APRS-IS 服务器时，可能涉及数据出境；应按适用法律和服务器政策评估。\n"
+                    + "5. 相关依据包括《个人信息保护法》《数据安全法》《网络安全法》等。\n\n"
+                    + "本摘要仅供理解，不构成法律意见；具体以现行法规和专业意见为准。";
+        }
+        return "APRS-IS iGate 规范（摘要）\n\n"
+                + "1. iGate 只上传从射频收到、校验有效的 APRS 分组；不上传来自 APRS-IS 的分组。\n"
+                + "2. 接收型 iGate 不发射、不下发，上传路径使用 qAO,呼号-10；不修改数据部分。\n"
+                + "3. 不转发 TCPIP、TCPXX、NOGATE、RFONLY、已有 q 构造、第三方 } 包和通用查询 ?。\n"
+                + "4. 应做重复包抑制和同呼号速率限制，避免重复上传和 flooding。\n"
+                + "5. 使用真实、合法的呼号和 APRS-IS 登录；遵守所连服务器政策和 APRS-IS 文档。\n"
+                + "6. 参考 APRS-IS IGate Design / IGate Details 和 APRS Protocol Reference。\n\n"
+                + "本摘要仅供理解，具体以 APRS-IS 官方文档和服务器政策为准。";
+    }
+
+    private TextView makeGateButton(String text, int background, int color) {
+        TextView button = new TextView(this);
+        button.setText(text);
+        button.setTextSize(14);
+        button.setTextColor(getColor(color));
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setBackgroundResource(background);
+        button.setClickable(true);
+        button.setFocusable(true);
+        button.setMinHeight(dp(46));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, dp(46), 1f);
+        params.setMargins(dp(4), 0, dp(4), 0);
+        button.setLayoutParams(params);
+        return button;
+    }
+
+    private void configureGateWindow(Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void showIgateLegalGateDialog() {
+        final boolean[] confirmed = new boolean[]{false, false, false};
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCancelable(false);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(16), dp(18), dp(14));
+        root.setBackgroundResource(R.drawable.bg_card);
+
+        TextView title = new TextView(this);
+        title.setText("开启 iGate 前请确认");
+        title.setTextColor(getColor(R.color.ink));
+        title.setTextSize(18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        root.addView(title);
+
+        ScrollView scroll = new ScrollView(this);
+        TextView body = new TextView(this);
+        body.setTextSize(13);
+        body.setTextColor(getColor(R.color.ink));
+        body.setLineSpacing(dp(2), 1f);
+        body.setPadding(0, dp(8), 0, 0);
+        scroll.addView(body, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(330)));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(10), 0, 0);
+        TextView left = makeGateButton("请点击蓝色文本",
+                R.drawable.bg_light_btn, R.color.muted);
+        TextView right = makeGateButton("取消",
+                R.drawable.bg_primary_btn, R.color.white);
+        buttons.addView(left);
+        buttons.addView(right);
+        root.addView(buttons);
+        dialog.setContentView(root);
+        dialog.show();
+        configureGateWindow(dialog);
+
+        final Runnable[] refresh = new Runnable[1];
+        refresh[0] = () -> refreshIgateGateDialog(body, left, confirmed, refresh[0]);
+        refresh[0].run();
+        right.setOnClickListener(v -> dialog.dismiss());
+        left.setOnClickListener(v -> {
+            if (!allIgateTermsConfirmed(confirmed)) {
+                return;
+            }
+            Prefs.putBool(p, Prefs.IGATE_LEGAL_CONFIRMED, true);
+            dialog.dismiss();
+            suppress = true;
+            cbIgate.setChecked(true);
+            suppress = false;
+            enableIgateNow();
+        });
+    }
+
+    private boolean allIgateTermsConfirmed(boolean[] confirmed) {
+        return confirmed[0] && confirmed[1] && confirmed[2];
+    }
+
+    private SpannableStringBuilder buildIgateGateBody(boolean[] confirmed,
+                                                       Runnable refresh) {
+        String text = "iGate 是把收到的射频 APRS 数据单向转发到 APRS-IS 的接收网关，不发射射频，也不向 RF 下发。使用 iGate 功能需遵守业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。";
+        SpannableStringBuilder builder = new SpannableStringBuilder(text);
+        String[] terms = {"业余无线电台管理", "个人信息与数据保护", "APRS-IS iGate 规范"};
+        for (int i = 0; i < terms.length; i++) {
+            final int index = i;
+            final String term = terms[i];
+            int start = text.indexOf(term);
+            if (start < 0) {
+                continue;
+            }
+            ClickableSpan span = new ClickableSpan() {
+                @Override
+                public void onClick(View widget) {
+                    showIgateTermDialog(index, confirmed, refresh);
+                }
+
+                @Override
+                public void updateDrawState(TextPaint ds) {
+                    ds.setColor(getColor(confirmed[index]
+                            ? R.color.purple : R.color.link_blue));
+                    ds.setUnderlineText(false);
+                    ds.setTypeface(Typeface.DEFAULT_BOLD);
+                }
+            };
+            builder.setSpan(span, start, start + term.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return builder;
+    }
+
+    private void refreshIgateGateDialog(TextView body, TextView left,
+                                        boolean[] confirmed, Runnable refresh) {
+        body.setText(buildIgateGateBody(confirmed, refresh));
+        body.setMovementMethod(LinkMovementMethod.getInstance());
+        body.setHighlightColor(Color.TRANSPARENT);
+        boolean all = allIgateTermsConfirmed(confirmed);
+        if (all) {
+            left.setText("确认开启");
+            left.setBackgroundResource(R.drawable.bg_danger_btn);
+            left.setTextColor(getColor(R.color.white));
+            left.setAlpha(1f);
+            left.setEnabled(true);
+        } else {
+            left.setText("请点击蓝色文本");
+            left.setBackgroundResource(R.drawable.bg_light_btn);
+            left.setTextColor(getColor(R.color.muted));
+            left.setAlpha(0.6f);
+            left.setEnabled(false);
+        }
+    }
+
+    private void showIgateTermDialog(int index, boolean[] confirmed, Runnable refresh) {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCancelable(false);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(16), dp(18), dp(14));
+        root.setBackgroundResource(R.drawable.bg_card);
+
+        TextView title = new TextView(this);
+        title.setText(igateTermTitle(index));
+        title.setTextColor(getColor(R.color.ink));
+        title.setTextSize(17);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        root.addView(title);
+
+        ScrollView scroll = new ScrollView(this);
+        TextView body = new TextView(this);
+        body.setText(igateTermBody(index));
+        body.setTextSize(13);
+        body.setTextColor(getColor(R.color.ink));
+        body.setLineSpacing(dp(2), 1f);
+        body.setTextIsSelectable(true);
+        body.setPadding(0, dp(8), 0, 0);
+        scroll.addView(body, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(360)));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(10), 0, 0);
+        final TextView confirm = makeGateButton("确认（10）",
+                R.drawable.bg_danger_light_btn, R.color.red);
+        TextView cancel = makeGateButton("取消",
+                R.drawable.bg_primary_btn, R.color.white);
+        confirm.setEnabled(false);
+        confirm.setAlpha(0.45f);
+        buttons.addView(confirm);
+        buttons.addView(cancel);
+        root.addView(buttons);
+        dialog.setContentView(root);
+        dialog.show();
+        configureGateWindow(dialog);
+
+        Handler handler = new Handler(Looper.getMainLooper());
+        final int[] remaining = {10};
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (remaining[0] > 1) {
+                remaining[0]--;
+                confirm.setText("确认（" + remaining[0] + "）");
+                handler.postDelayed(tick[0], 1000L);
+            } else {
+                confirm.setText("确认");
+                confirm.setEnabled(true);
+                confirm.setAlpha(1f);
+            }
+        };
+        handler.postDelayed(tick[0], 1000L);
+        dialog.setOnDismissListener(d -> handler.removeCallbacks(tick[0]));
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        confirm.setOnClickListener(v -> {
+            if (!confirm.isEnabled()) {
+                return;
+            }
+            confirmed[index] = true;
+            refresh.run();
+            dialog.dismiss();
+        });
+    }
+
+    private void showIgateRadioLegalDialog() {
+        showLegalDialog("业余无线电台与 iGate（摘要）",
+                "业余无线电台与 iGate（摘要）\n\n"
+                        + "1. iGate 的接收型上传不发射射频，但接收机、业余电台的设置和使用仍可能受当地业余无线电管理规定约束。\n"
+                        + "2. 应使用本人合法呼号和有效操作资格；不得冒用他人呼号，不得接收、传播依法禁止接收的内容。\n"
+                        + "3. 不同国家和地区对收信机、业余电台和网络网关的管理口径可能不同；如有疑问，应先咨询当地无线电管理机构。\n"
+                        + "4. 相关依据包括《中华人民共和国无线电管理条例》《业余无线电台管理办法》等。\n\n"
+                        + "本摘要仅供理解，不构成法律意见；具体以现行法规和当地无线电管理机构要求为准。");
+    }
+
+    private void showIgateDataLegalDialog() {
+        showLegalDialog("iGate 数据与隐私（摘要）",
+                "iGate 数据与隐私（摘要）\n\n"
+                        + "1. APRS 呼号、位置、路径、短信和状态可能与其他信息结合识别到个人；把射频数据上传到公开 APRS-IS 属于收集、传输和公开处理。\n"
+                        + "2. 应遵循合法、正当、必要和诚信原则，只上传实现 iGate 目的所需的数据，不额外收集、拼接或公开敏感信息。\n"
+                        + "3. 接收和上传他人数据时，应尊重通信秘密、个人信息权益和当地数据保护规定；不得用于跟踪、骚扰或其他违法用途。\n"
+                        + "4. 使用境外 APRS-IS 服务器时，可能涉及数据出境；应按适用法律和服务器政策评估。\n"
+                        + "5. 相关依据包括《个人信息保护法》《数据安全法》《网络安全法》等。\n\n"
+                        + "本摘要仅供理解，不构成法律意见；具体以现行法规和专业意见为准。");
+    }
+
+    private void showIgateSpecDialog() {
+        showLegalDialog("APRS-IS iGate 规范（摘要）",
+                "APRS-IS iGate 规范（摘要）\n\n"
+                        + "1. iGate 只上传从射频收到、校验有效的 APRS 分组；不上传来自 APRS-IS 的分组。\n"
+                        + "2. 接收型 iGate 不发射、不下发，上传路径使用 qAO,呼号-10；不修改数据部分。\n"
+                        + "3. 不转发 TCPIP、TCPXX、NOGATE、RFONLY、已有 q 构造、第三方 } 包和通用查询 ?。\n"
+                        + "4. 应做重复包抑制和同呼号速率限制，避免重复上传和 flooding。\n"
+                        + "5. 使用真实、合法的呼号和 APRS-IS 登录；遵守所连服务器政策和 APRS-IS 文档。\n"
+                        + "6. 参考 APRS-IS IGate Design / IGate Details 和 APRS Protocol Reference。\n\n"
+                        + "本摘要仅供理解，具体以 APRS-IS 官方文档和服务器政策为准。");
     }
 
     private void addLegalSpan(SpannableString text, String term, Runnable action) {
@@ -1412,9 +3250,10 @@ public class MainActivity extends Activity {
         etLon.setText(lonDms);
         etLat.setText(latDms);
         if (wantAltitude) {
-            Prefs.put(p, Prefs.ALT, fix.altitudeText());
+            String alt = formatAltitude(Math.max(0, fix.altitude));
+            Prefs.put(p, Prefs.ALT, alt);
             Prefs.putBool(p, Prefs.ALT_MANUAL, false);
-            etAlt.setText(fix.altitudeText());
+            etAlt.setText(alt);
         }
         if (wantMotion) {
             Prefs.put(p, Prefs.SPEED_TEXT, speedText);
@@ -1438,7 +3277,8 @@ public class MainActivity extends Activity {
                 .append(lonDms).append("  ").append(latDms);
         if (wantAltitude) {
             if (fix.hasAltitude()) {
-                msg.append("，海拔 ").append(fix.altitudeText()).append(" m");
+                msg.append("，海拔 ")
+                        .append(formatAltitude(Math.max(0, fix.altitude))).append(" m");
                 if (fix.altitudeSource != null) {
                     msg.append("（").append(fix.altitudeSource).append("）");
                 }
@@ -1466,7 +3306,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if (online != null && !Prefs.altManual(p)) {
-                        String alt = formatAltitude(online);
+                        String alt = formatAltitude(Math.max(0, online));
                         Prefs.put(p, Prefs.ALT, alt);
                         suppress = true;
                         etAlt.setText(alt);
@@ -1632,6 +3472,97 @@ public class MainActivity extends Activity {
         startLiveMotionIfNeeded();
     }
 
+    private int roundedSignedOffset(double offset) {
+        if (!HeadingMath.isValid(offset)) {
+            return Integer.MIN_VALUE;
+        }
+        double signed = offset > 180.0 ? offset - 360.0 : offset;
+        return (int) Math.round(signed);
+    }
+
+    private String formatCompassOffset(int signed) {
+        if (signed == Integer.MIN_VALUE || signed == 0) {
+            return "0";
+        }
+        if (Math.abs(signed) == 180) {
+            return "180";
+        }
+        return String.format(Locale.US, "%+d", signed);
+    }
+
+    private void setCompassResetState(boolean active) {
+        if (btnResetCompassOffset == null) {
+            return;
+        }
+        btnResetCompassOffset.setEnabled(true);
+        btnResetCompassOffset.setAlpha(active ? 1f : 0.4f);
+        btnResetCompassOffset.setTextColor(getColor(
+                active ? R.color.green : R.color.muted));
+    }
+
+    private int parseCompassOffsetText() {
+        String text = tvCompassOffset.getText().toString().trim();
+        if (text.isEmpty()) {
+            return 0;
+        }
+        try {
+            int value = Integer.parseInt(text);
+            return Math.max(-180, Math.min(180, value));
+        } catch (NumberFormatException e) {
+            return Integer.MIN_VALUE;
+        }
+    }
+
+    private void persistCompassOffsetFromText() {
+        int value = parseCompassOffsetText();
+        if (value == Integer.MIN_VALUE) {
+            setCompassResetState(false);
+            return;
+        }
+        if (value == 0) {
+            p.edit().remove(Prefs.COMPASS_OFFSET).apply();
+        } else {
+            double stored = value < 0 ? value + 360.0 : value;
+            Prefs.putDouble(p, Prefs.COMPASS_OFFSET, stored);
+        }
+        setCompassResetState(value != 0);
+    }
+
+    private void normalizeCompassOffsetField() {
+        int value = parseCompassOffsetText();
+        if (value == Integer.MIN_VALUE) {
+            value = 0;
+        }
+        suppress = true;
+        tvCompassOffset.setText(formatCompassOffset(value));
+        suppress = false;
+        persistCompassOffsetFromText();
+    }
+
+    private void refreshCompassOffsetUi() {
+        if (tvCompassOffset == null || p == null) {
+            return;
+        }
+        tvCompassOffset.setEnabled(true);
+        tvCompassOffset.setAlpha(1f);
+        if (tvCompassOffset.hasFocus()) {
+            int value = parseCompassOffsetText();
+            setCompassResetState(value != Integer.MIN_VALUE && value != 0);
+            return;
+        }
+        double offset = Prefs.getDouble(p, Prefs.COMPASS_OFFSET, Double.NaN);
+        boolean hasOffset = HeadingMath.isValid(offset);
+        int signed = roundedSignedOffset(offset);
+        int display = hasOffset ? signed : 0;
+        if (display == Integer.MIN_VALUE) {
+            display = 0;
+        }
+        suppress = true;
+        tvCompassOffset.setText(formatCompassOffset(display));
+        suppress = false;
+        setCompassResetState(hasOffset && display != 0);
+    }
+
     private void updateHomeBadges() {
         boolean posManual = Prefs.posManual(p);
         String lon = etLon.getText().toString().trim();
@@ -1694,6 +3625,7 @@ public class MainActivity extends Activity {
         }
         suppress = false;
         updateHomeBadges();
+        refreshCompassOffsetUi();
         updateMessageCount();
         updateFullHeader();
         updateStatusText(Prefs.lastStatus(p));
@@ -1773,6 +3705,20 @@ public class MainActivity extends Activity {
         Prefs.put(p, Prefs.FUZZY_RADIUS, etFuzzyRadius.getText().toString().trim());
         Prefs.putBool(p, Prefs.ONLINE_ALT, cbOnlineAlt.isChecked());
         Prefs.putBool(p, Prefs.AUDIO_PARSE, cbAudioParse.isChecked());
+        Prefs.putBool(p, Prefs.MSG_DELAY_ENABLED, cbMessageDelay.isChecked());
+        int delay = currentMessageDelaySeconds();
+        Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(delay));
+        Prefs.putBool(p, Prefs.SEND_ACK_ENABLED, cbSendAck.isChecked());
+        Prefs.putBool(p, Prefs.AUTO_REPLY_ENABLED, cbAutoReply.isChecked());
+        Prefs.putBool(p, Prefs.MSG_NOTIFY_ENABLED, cbMsgNotify.isChecked());
+        Prefs.putBool(p, Prefs.PARSE_ONLY_OWN_MESSAGES, cbParseOnlyOwn.isChecked());
+        Prefs.putBool(p, Prefs.IGATE_ENABLED, cbIgate.isChecked());
+        Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS,
+                String.valueOf(currentIgateCooldownSeconds()));
+        Prefs.put(p, Prefs.IGATE_COMMENT, etIgateComment.getText().toString());
+        Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
+        Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
+                String.valueOf(currentAutoReplyDelaySeconds()));
         persistUsage();
         Prefs.put(p, Prefs.PRE_CARRIER, etPreCarrier.getText().toString().trim());
     }
@@ -1886,6 +3832,252 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void setupBaroCalibration() {
+        if (etBaroCalibration == null || btnBaroCalibrate == null
+                || tvBaroCalibrationHelp == null) {
+            return;
+        }
+        SensorManager sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+        baroCalibrationAvailable = sm != null
+                && sm.getDefaultSensor(Sensor.TYPE_PRESSURE) != null;
+        if (!baroCalibrationAvailable) {
+            etBaroCalibration.setEnabled(false);
+            etBaroCalibration.setAlpha(0.4f);
+            btnBaroCalibrate.setEnabled(false);
+            btnBaroCalibrate.setAlpha(0.4f);
+            tvBaroCalibrationHelp.setText("本机没有气压计，校准不可用。");
+            etBaroCalibration.setEnabled(false);
+            updateBaroCalibrationButton();
+            return;
+        }
+        etBaroCalibration.setText(p.getString(Prefs.BARO_KNOWN_ALT, ""));
+        etBaroCalibration.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateBaroCalibrationButton();
+            }
+        });
+        btnBaroCalibrate.setOnClickListener(v -> calibrateBarometerFromField());
+        updateBaroCalibrationButton();
+    }
+
+    private void setupGeoidCalibration() {
+        if (etGeoidCalibration == null || btnGeoidCalibrate == null
+                || tvGeoidCalibrationHelp == null) {
+            return;
+        }
+        etGeoidCalibration.setText(p.getString(Prefs.GPS_GEOID_KNOWN_ALT, ""));
+        etGeoidCalibration.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateGeoidCalibrationButton();
+            }
+        });
+        btnGeoidCalibrate.setOnClickListener(v -> calibrateGeoidFromField());
+        updateGeoidCalibrationButton();
+        updateGeoidCalibrationAvailability();
+    }
+
+    private void calibrateGeoidFromField() {
+        if (etGeoidCalibration == null || btnGeoidCalibrate == null) {
+            return;
+        }
+        if (cbAutoGeoid != null && cbAutoGeoid.isChecked()) {
+            return;
+        }
+        String raw = etGeoidCalibration.getText().toString().trim();
+        if (raw.isEmpty()) {
+            resetGeoidCalibration();
+            return;
+        }
+        double known;
+        try {
+            known = Double.parseDouble(raw);
+        } catch (NumberFormatException e) {
+            Toast.makeText(this, "请先输入已知海拔（m）", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Double.isNaN(known) || Double.isInfinite(known)
+                || known < -500 || known > 30000) {
+            Toast.makeText(this, "已知海拔范围 -500–30000 m", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        btnGeoidCalibrate.setEnabled(false);
+        btnGeoidCalibrate.setAlpha(0.6f);
+        btnGeoidCalibrate.setText("校准中");
+        LocationHelper.calibrateGeoid(this, known, new LocationHelper.CalibrationCallback() {
+            @Override
+            public void onCalibrated(double offsetMeters) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                btnGeoidCalibrate.setEnabled(true);
+                btnGeoidCalibrate.setAlpha(1f);
+                btnGeoidCalibrate.setText("校准");
+                Prefs.put(p, Prefs.GPS_GEOID_KNOWN_ALT, raw);
+                tvGeoidCalibrationHelp.setText("已校准，GPS 高度偏移 "
+                        + formatAltitude(offsetMeters) + " m；NMEA 不重复修正。");
+                Toast.makeText(MainActivity.this,
+                        "GPS 大地水准面校准完成", Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String message) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                btnGeoidCalibrate.setEnabled(true);
+                btnGeoidCalibrate.setAlpha(1f);
+                btnGeoidCalibrate.setText("校准");
+                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void updateBaroCalibrationButton() {
+        if (btnBaroCalibrate == null || etBaroCalibration == null) {
+            return;
+        }
+        boolean hasText = !etBaroCalibration.getText().toString().trim().isEmpty();
+        btnBaroCalibrate.setText(hasText ? "校准" : "清除校准");
+        btnBaroCalibrate.setEnabled(baroCalibrationAvailable);
+        btnBaroCalibrate.setAlpha(baroCalibrationAvailable ? 1f : 0.4f);
+        if (!baroCalibrationAvailable) {
+            btnBaroCalibrate.setBackgroundResource(R.drawable.bg_light_btn);
+            btnBaroCalibrate.setTextColor(getColor(R.color.muted));
+        } else if (hasText) {
+            btnBaroCalibrate.setBackgroundResource(R.drawable.bg_primary_btn);
+            btnBaroCalibrate.setTextColor(getColor(R.color.white));
+        } else {
+            btnBaroCalibrate.setBackgroundResource(R.drawable.bg_danger_btn);
+            btnBaroCalibrate.setTextColor(getColor(R.color.white));
+        }
+    }
+
+    private void updateGeoidCalibrationAvailability() {
+        if (cbAutoGeoid == null || etGeoidCalibration == null
+                || btnGeoidCalibrate == null || tvGeoidCalibrationHelp == null) {
+            return;
+        }
+        boolean auto = cbAutoGeoid.isChecked();
+        etGeoidCalibration.setEnabled(!auto);
+        etGeoidCalibration.setAlpha(auto ? 0.4f : 1f);
+        if (auto) {
+            tvGeoidCalibrationHelp.setText(
+                    "已启用全球 EGM96 geoid 自动校准；手动 GPS geoid 校准已禁用，气压计校准不受影响。");
+        } else {
+            tvGeoidCalibrationHelp.setText(
+                    "用当前 GPS 原始高度和已知海拔计算本地偏移，只修正 GPS 源；NMEA 已是平均海平面高度，不会重复修正。");
+        }
+        updateGeoidCalibrationButton();
+    }
+
+    private void updateGeoidCalibrationButton() {
+        if (btnGeoidCalibrate == null || etGeoidCalibration == null) {
+            return;
+        }
+        if (cbAutoGeoid != null && cbAutoGeoid.isChecked()) {
+            btnGeoidCalibrate.setEnabled(false);
+            btnGeoidCalibrate.setAlpha(0.4f);
+            btnGeoidCalibrate.setText("校准");
+            btnGeoidCalibrate.setBackgroundResource(R.drawable.bg_light_btn);
+            btnGeoidCalibrate.setTextColor(getColor(R.color.muted));
+            return;
+        }
+        boolean hasText = !etGeoidCalibration.getText().toString().trim().isEmpty();
+        btnGeoidCalibrate.setText(hasText ? "校准" : "清除校准");
+        btnGeoidCalibrate.setEnabled(true);
+        btnGeoidCalibrate.setAlpha(1f);
+        if (hasText) {
+            btnGeoidCalibrate.setBackgroundResource(R.drawable.bg_primary_btn);
+            btnGeoidCalibrate.setTextColor(getColor(R.color.white));
+        } else {
+            btnGeoidCalibrate.setBackgroundResource(R.drawable.bg_danger_btn);
+            btnGeoidCalibrate.setTextColor(getColor(R.color.white));
+        }
+    }
+
+    private void resetBaroCalibration() {
+        p.edit().remove(Prefs.BARO_ALT_OFFSET)
+                .remove(Prefs.BARO_KNOWN_ALT).apply();
+        if (etBaroCalibration != null) {
+            etBaroCalibration.setText("");
+        }
+        updateBaroCalibrationButton();
+        if (tvBaroCalibrationHelp != null) {
+            tvBaroCalibrationHelp.setText(
+                    "输入当前已知海拔后点击校准，只校准一次；用于 GPS/NMEA 都没有海拔时让气压计补高。无气压计的机型不可用。");
+        }
+        Toast.makeText(this, "已取消气压计校准", Toast.LENGTH_SHORT).show();
+    }
+
+    private void resetGeoidCalibration() {
+        p.edit().remove(Prefs.GPS_GEOID_OFFSET)
+                .remove(Prefs.GPS_GEOID_KNOWN_ALT).apply();
+        if (etGeoidCalibration != null) {
+            etGeoidCalibration.setText("");
+        }
+        updateGeoidCalibrationButton();
+        if (tvGeoidCalibrationHelp != null) {
+            tvGeoidCalibrationHelp.setText(
+                    "用当前 GPS 原始高度和已知海拔计算本地偏移，只修正 GPS 源；NMEA 已是平均海平面高度，不会重复修正。");
+        }
+        Toast.makeText(this, "已取消 GPS 大地水准面校准", Toast.LENGTH_SHORT).show();
+    }
+
+    private void calibrateBarometerFromField() {
+        if (etBaroCalibration == null || btnBaroCalibrate == null) {
+            return;
+        }
+        String raw = etBaroCalibration.getText().toString().trim();
+        if (raw.isEmpty()) {
+            resetBaroCalibration();
+            return;
+        }
+        double known;
+        try {
+            known = Double.parseDouble(raw);
+        } catch (NumberFormatException e) {
+            Toast.makeText(this, "请先输入已知海拔（m）", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Double.isNaN(known) || Double.isInfinite(known)
+                || known < -500 || known > 30000) {
+            Toast.makeText(this, "已知海拔范围 -500–30000 m", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        btnBaroCalibrate.setEnabled(false);
+        btnBaroCalibrate.setAlpha(0.6f);
+        btnBaroCalibrate.setText("校准中");
+        LocationHelper.calibrateBarometer(this, known, new LocationHelper.CalibrationCallback() {
+            @Override
+            public void onCalibrated(double offsetMeters) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                btnBaroCalibrate.setEnabled(true);
+                btnBaroCalibrate.setAlpha(1f);
+                btnBaroCalibrate.setText("校准");
+                Prefs.put(p, Prefs.BARO_KNOWN_ALT, raw);
+                tvBaroCalibrationHelp.setText("已校准，气压高度偏移 "
+                        + formatAltitude(offsetMeters) + " m。");
+                Toast.makeText(MainActivity.this,
+                        "气压计校准完成", Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String message) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                btnBaroCalibrate.setEnabled(true);
+                btnBaroCalibrate.setAlpha(1f);
+                btnBaroCalibrate.setText("校准");
+                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private void beginStartTimer() {
         saveTimerFields();
         saveHomeFields();
@@ -1970,6 +4162,11 @@ public class MainActivity extends Activity {
     }
 
     private void stopTimer() {
+        if (igateActive()) {
+            Toast.makeText(this, "iGate 已启用，定时发送不能停止", Toast.LENGTH_SHORT).show();
+            refreshTimerUi();
+            return;
+        }
         p.edit().putBoolean(Prefs.TIMER_ENABLED, false)
                 .putLong(Prefs.NEXT_SEND_AT, 0L).apply();
         timerOn = false;
@@ -2094,6 +4291,10 @@ public class MainActivity extends Activity {
     }
 
     private void saveSsidFromField() {
+        if (igateActive()) {
+            Toast.makeText(this, "iGate 启用时不能修改 SSID", Toast.LENGTH_SHORT).show();
+            return;
+        }
         String raw = currentSsidText();
         if (raw.matches("\\d{1,2}")) {
             raw = String.valueOf(Integer.parseInt(raw));
@@ -2273,6 +4474,10 @@ public class MainActivity extends Activity {
     }
 
     private void showIconPicker() {
+        if (igateActive()) {
+            Toast.makeText(this, "iGate 启用时不能修改图标", Toast.LENGTH_SHORT).show();
+            return;
+        }
         String current = Prefs.icon(p);
         String[] labels = Icons.labels();
         int checked = 0;
@@ -2625,7 +4830,7 @@ public class MainActivity extends Activity {
                 if (wantAltitude && !Prefs.altManual(p)
                         && Prefs.alt(p).trim().isEmpty() && fix.hasAltitude()
                         && !etAlt.hasFocus()) {
-                    String alt = fix.altitudeText();
+                    String alt = formatAltitude(Math.max(0, fix.altitude));
                     Prefs.put(p, Prefs.ALT, alt);
                     suppress = true;
                     etAlt.setText(alt);
@@ -2700,6 +4905,7 @@ public class MainActivity extends Activity {
                 + "\n后台定位：" + background
                 + "\n电池优化：" + battery
                 + "\n通知：" + notification);
+        updateIgateUi();
     }
 
     @Override
@@ -2733,6 +4939,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foregroundActivity = this;
+        updateIgateUi();
         if (backgroundSettingsOpened) {
             backgroundSettingsOpened = false;
             int action = pendingAction;
@@ -2746,6 +4954,7 @@ public class MainActivity extends Activity {
         }
         refreshPermissionStatus();
         refreshTimerUi();
+        refreshLastMessageCard();
         if (currentPage == PAGE_HOME) {
             refreshHomeFromPrefs();
         }
@@ -2762,7 +4971,11 @@ public class MainActivity extends Activity {
         // Keep the APRS-IS receive stream alive while the app is backgrounded
         // (for example while the user sends a message from a browser). It is
         // closed in onDestroy or when the network usage is turned off.
+        if (foregroundActivity == this) {
+            foregroundActivity = null;
+        }
         LocationHelper.stopLive();
+        CompassHelper.stop();
         saveHomeFields();
         saveTimerFields();
         saveSettingsFields();
@@ -2772,12 +4985,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopNetworkReceiver();
+        if (foregroundActivity == this) {
+            foregroundActivity = null;
+        }
         LocationHelper.stopLive();
+        CompassHelper.stop();
         if (receiverRegistered) {
             unregisterReceiver(resultReceiver);
             receiverRegistered = false;
         }
         io.shutdownNow();
+        recordsGeneration++;
+        if (recordsTask != null) {
+            recordsTask.cancel(true);
+            recordsTask = null;
+        }
+        recordsExecutor.shutdownNow();
         super.onDestroy();
     }
 

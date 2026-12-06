@@ -139,6 +139,7 @@ public final class NetworkReceiver {
                         if (listener != null) {
                             listener.onRecord(entry);
                         }
+                        AutoReplyHelper.handleReceived(context, line, "网络");
                     }
                 }
             } catch (Exception e) {

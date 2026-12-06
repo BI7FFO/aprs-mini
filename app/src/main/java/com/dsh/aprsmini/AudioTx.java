@@ -15,7 +15,7 @@ public final class AudioTx {
     public static void play(Context context, String tnc2, int preCarrierMs) throws Exception {
         int clamped = Math.max(0, Math.min(900, preCarrierMs));
         StringBuilder errors = new StringBuilder();
-        int[] rates = {44100, 48000, 22050};
+        int[] rates = {48000, 44100, 22050};
         for (int rate : rates) {
             try {
                 playAtRate(tnc2, rate, clamped);

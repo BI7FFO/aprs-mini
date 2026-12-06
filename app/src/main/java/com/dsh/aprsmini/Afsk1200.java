@@ -6,7 +6,7 @@ import java.util.List;
 /** Bell 202 AFSK 1200 baud modem used for APRS audio. */
 public final class Afsk1200 {
 
-    public static final int SAMPLE_RATE = 44100;
+    public static final int SAMPLE_RATE = 48000;
     public static final int MARK_HZ = 1200;
     public static final int SPACE_HZ = 2200;
     public static final double BAUD = 1200.0;

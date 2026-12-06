@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -65,10 +66,21 @@ public class AudioReceiveService extends Service {
 
                 @Override
                 public void onPacket(String tnc2) {
+                    IgateUploader.handleReceived(AudioReceiveService.this, tnc2);
+                    SharedPreferences p = Prefs.sp(AudioReceiveService.this);
+                    String own = AprsPacket.source(
+                            Prefs.callsign(p), Prefs.ssidText(p));
                     RecordEntry entry = AprsRecordParser.parse(tnc2, "音频", "", false);
                     if (entry != null) {
+                        boolean nonOwnMessage = "定向消息".equals(entry.type)
+                                && !own.equalsIgnoreCase(entry.to);
+                        if (Prefs.parseOnlyOwnMessagesEnabled(p) && nonOwnMessage) {
+                            return;
+                        }
                         RecordStore.add(AudioReceiveService.this, entry);
                     }
+                    AutoReplyHelper.handleReceived(
+                            AudioReceiveService.this, tnc2, "音频");
                 }
 
                 @Override

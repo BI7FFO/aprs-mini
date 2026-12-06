@@ -84,7 +84,7 @@ public final class Icons {
         add("/n", "Node", "节点");
         add("/o", "EOC", "应急中心");
         add("/p", "Rover", "漫游站");
-        add("/r", "Antenna", "天线");
+        add("/r", "Antenna", "天线 / 信号塔");
         add("/s", "Power Boat", "机动船");
         add("/t", "Truck Stop", "卡车停靠站");
         add("/u", "Truck 18-Wheeler", "铰接卡车");
