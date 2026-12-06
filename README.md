@@ -137,7 +137,12 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
 
 ### 收信记录
 
-<p align="center"><img src="screenshots/records.png" width="320" alt="收信记录界面"></p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="screenshots/records-old.png" width="300" alt="原收信记录界面"><br><sub>原记录页</sub></td>
+    <td align="center"><img src="screenshots/records-new.png" width="300" alt="包含位置消息的记录界面"><br><sub>包含位置消息</sub></td>
+  </tr>
+</table>
 
 *记录页：网络定向消息和音频解析报文。*
 
