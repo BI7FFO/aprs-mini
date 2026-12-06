@@ -34,7 +34,7 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
 
 ### 主页
 
-![主页界面](screenshots/home.png)
+<p align="center"><img src="screenshots/home.png" width="320" alt="主页界面"></p>
 
 *主页：坐标、海拔、速度/方向、发送开关与信标按钮。*
 
@@ -88,7 +88,7 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
 
 ### 定时
 
-![定时发送界面](screenshots/timer.png)
+<p align="center"><img src="screenshots/timer.png" width="320" alt="定时发送界面"></p>
 
 *定时页：开关、间隔、降频和下次发送时间。*
 
@@ -109,7 +109,7 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
 
 ### 使用方式与音频
 
-![关闭音频后的界面](screenshots/audio.png)
+<p align="center"><img src="screenshots/audio.png" width="320" alt="关闭音频后的界面"></p>
 
 *关闭音频后，预载波和音频解析块会置灰，预载波输入框不可点击。*
 
@@ -137,7 +137,7 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
 
 ### 收信记录
 
-![收信记录界面](screenshots/records.png)
+<p align="center"><img src="screenshots/records.png" width="320" alt="收信记录界面"></p>
 
 *记录页：网络定向消息和音频解析报文。*
 
@@ -153,7 +153,7 @@ adb install -r --no-incremental dist\APRS-Mini-1.0.0.apk
 
 ### 设置
 
-![设置界面](screenshots/settings.png)
+<p align="center"><img src="screenshots/settings.png" width="320" alt="设置界面"></p>
 
 *设置页：身份、APRS 图标、使用方式和网络连接。*
 
