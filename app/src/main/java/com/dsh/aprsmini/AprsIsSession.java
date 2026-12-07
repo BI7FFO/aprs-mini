@@ -66,7 +66,7 @@ public final class AprsIsSession {
     private Socket socket;
     private BufferedReader reader;
     private BufferedWriter writer;
-    private Thread worker;
+    private volatile Thread worker;
     private long lastUsedAt;
 
     private AprsIsSession(Context context) {
@@ -389,6 +389,11 @@ public final class AprsIsSession {
     }
 
     private void notifyState(boolean isConnected, String detail) {
+        // A reconnect replaces the worker.  Ignore late notifications from an
+        // older worker so its disconnect cannot overwrite the new connection.
+        if (Thread.currentThread() != worker) {
+            return;
+        }
         Listener l = listener;
         if (l != null) {
             l.onState(isConnected, detail);

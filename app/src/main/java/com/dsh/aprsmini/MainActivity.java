@@ -1460,10 +1460,9 @@ public class MainActivity extends Activity
 
     private void validateRemoteFields() {
         updateRemoteWarning();
+        // Target/code edits do not change the APRS-IS login filter.  Do not
+        // reconnect the shared session just because focus left a field.
         startReceiversIfNeeded();
-        if (igateActive()) {
-            AprsIsSession.get(this).reconnect();
-        }
     }
 
     private boolean remoteFieldsValid() {
