@@ -2346,6 +2346,15 @@ public class MainActivity extends Activity
             builder.setSpan(span, start, start + term.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        builder.append("\n\n开启后将自动修改并锁定：\n"
+                + "• SSID → 10\n"
+                + "• 图标 → /r 信号塔\n"
+                + "• 关闭位置模糊\n"
+                + "• 开启网络和音频\n"
+                + "• 首页切换为自动位置\n"
+                + "• 开启定时信标，使用独立的 iGate 信标间隔且不降频\n"
+                + "• 锁定呼号、SSID、图标、使用方式、自动位置和定时开关\n"
+                + "关闭 iGate 时恢复开启前的设置快照。");
         return builder;
     }
 
