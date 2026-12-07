@@ -133,6 +133,7 @@ public class MainActivity extends Activity
     private EditText etIgateCooldown;
     private EditText etIgateInterval;
     private EditText etIgateComment;
+    private TextView tvIgateCommentCount;
     private CheckBox cbIgateRfTx;
     private EditText etIgateMaxHops;
     private EditText etIgateFilterKm;
@@ -448,6 +449,7 @@ public class MainActivity extends Activity
         etIgateCooldown = findViewById(R.id.et_igate_cooldown);
         etIgateInterval = findViewById(R.id.et_igate_interval);
         etIgateComment = findViewById(R.id.et_igate_comment);
+        tvIgateCommentCount = findViewById(R.id.tv_igate_comment_count);
         cbIgateRfTx = findViewById(R.id.cb_igate_rf_tx);
         etIgateMaxHops = findViewById(R.id.et_igate_max_hops);
         etIgateFilterKm = findViewById(R.id.et_igate_filter_km);
@@ -1440,6 +1442,22 @@ public class MainActivity extends Activity
         igateRestoring = false;
     }
 
+    private void updateIgateCommentCount() {
+        if (tvIgateCommentCount == null || etIgateComment == null) {
+            return;
+        }
+        int bytes = AprsPacket.utf8Length(etIgateComment.getText().toString());
+        int max = AprsPacket.MAX_COMMENT_BYTES;
+        if (bytes > max) {
+            tvIgateCommentCount.setText(bytes + " / " + max
+                    + " B，超过 " + (bytes - max) + " 字节，发送时会被截断");
+            tvIgateCommentCount.setTextColor(getColor(R.color.red));
+        } else {
+            tvIgateCommentCount.setText(bytes + " / " + max + " B");
+            tvIgateCommentCount.setTextColor(getColor(R.color.muted));
+        }
+    }
+
     private void validateRemoteFields() {
         updateRemoteWarning();
         startReceiversIfNeeded();
@@ -2032,6 +2050,7 @@ public class MainActivity extends Activity
             public void afterTextChanged(Editable s) {
                 if (!suppress) {
                     Prefs.put(p, Prefs.IGATE_COMMENT, s.toString());
+                    updateIgateCommentCount();
                 }
             }
         });
@@ -2158,6 +2177,7 @@ public class MainActivity extends Activity
             refreshRemoteState();
         });
         refreshRemoteState();
+        updateIgateCommentCount();
         tvIgateListsFolder.setOnClickListener(v -> IgateLists.openFolder(this));
         IgateLists.ensureFiles(this);
         tvGpl.setOnClickListener(v -> showGplDialog());

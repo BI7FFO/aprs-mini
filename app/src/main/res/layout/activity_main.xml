@@ -2285,11 +2285,21 @@
                         android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/tv_igate_comment_count"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:gravity="end"
+                        android:text="0 / 120 B"
+                        android:textColor="@color/muted"
+                        android:textSize="11sp" />
+
+                    <TextView
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="开启 iGate 后，发送信标的附加消息改用这里；未开启时仍使用主页的附加消息。支持中文，按 UTF-8 发送，约 120 字节。" />
+                        android:text="开启 iGate 后，发送信标的附加消息改用这里；未开启时仍使用主页的附加消息。支持中文，按 UTF-8 发送，最多 120 字节，超长会在发送时截断。" />
 
                     <CheckBox
                         android:id="@+id/cb_igate_rf_tx"
