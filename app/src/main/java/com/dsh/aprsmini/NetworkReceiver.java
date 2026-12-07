@@ -70,7 +70,11 @@ public final class NetworkReceiver {
     }
 
     private void handleLine(String line) {
-        IgateRemoteControl.handleReceived(context, line, "网络");
+        if (IgateRemoteControl.isControlMessage(context, line)) {
+            // Never echo, record, or execute a remote-control secret from
+            // the public APRS-IS feed.  Control is RF-only.
+            return;
+        }
         IgateRfTransmitter.handleIsLine(context, line);
         SharedPreferences p = Prefs.sp(context);
         String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));

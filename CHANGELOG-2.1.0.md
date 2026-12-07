@@ -63,6 +63,7 @@ IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据
 - 收到合法上线码：同样 ACK 并回复后恢复两个方向。
 - 状态按钮可手动切换“正在运行/已暂停”；暂停状态持久保存。
 - 遥毙配置不参与 iGate 快照，不会因关闭 iGate 或冷启动被清空。
+- 遥毙只接受音频/RF控制：控制消息不上传 APRS-IS、不写入记录、不参与 IS→RF；网络来的控制码不执行，ACK/回复只走音频。
 
 ## APRS-IS 与消息
 

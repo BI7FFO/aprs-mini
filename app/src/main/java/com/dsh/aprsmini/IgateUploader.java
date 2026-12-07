@@ -45,6 +45,10 @@ final class IgateUploader {
         if (context == null) {
             return;
         }
+        if (IgateRemoteControl.isControlMessage(context, tnc2)) {
+            // The remote-control secret must never be uploaded to APRS-IS.
+            return;
+        }
         IgateRfTransmitter.noteRfPacket(context, tnc2);
         SharedPreferences p = Prefs.sp(context);
         if (!eligible(p) || !LocationHelper.hasFine(context)) {

@@ -86,6 +86,9 @@ final class IgateRfTransmitter {
         if (context == null || line == null) {
             return;
         }
+        if (IgateRemoteControl.isControlMessage(context, line)) {
+            return;
+        }
         SharedPreferences p = Prefs.sp(context);
         if (!Prefs.igateEnabled(p) || Prefs.igatePaused(p) || !Prefs.igateRfTx(p)
                 || !Prefs.useNetwork(p) || !Prefs.useAudio(p)

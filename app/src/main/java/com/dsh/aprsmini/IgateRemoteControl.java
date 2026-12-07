@@ -50,7 +50,9 @@ final class IgateRemoteControl {
         }
         boolean network = "网络".equals(transport);
         boolean audio = "音频".equals(transport);
-        if (!network && !audio) {
+        if (!audio) {
+            // Control codes are deliberately RF-only.  Accepting them over
+            // APRS-IS would publish/execute a secret in a public network feed.
             return false;
         }
 

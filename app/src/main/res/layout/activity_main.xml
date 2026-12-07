@@ -2689,6 +2689,13 @@
                         android:text="点击可手动暂停/运行。暂停只停止 IS→RF 和 RF→IS 转发，不关闭 iGate，也不停止音频解析。" />
 
                     <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="遥毙只接受音频/RF收到的消息：控制消息不会上传 APRS-IS、不会写入记录、不会被转发到 RF；APRS-IS 网络来的控制码不执行。" />
+
+                    <TextView
                         android:id="@+id/tv_igate_legal_notice"
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"

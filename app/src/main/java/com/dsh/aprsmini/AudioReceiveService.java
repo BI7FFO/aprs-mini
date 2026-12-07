@@ -106,7 +106,12 @@ public class AudioReceiveService extends Service {
     }
 
     private void handlePacket(String tnc2) {
-        IgateRemoteControl.handleReceived(this, tnc2, "音频");
+        if (IgateRemoteControl.isControlMessage(this, tnc2)) {
+            // Never record or upload the control code.  The code only controls
+            // this station over RF and must not leak to APRS-IS or the UI log.
+            IgateRemoteControl.handleReceived(this, tnc2, "音频");
+            return;
+        }
         IgateUploader.handleReceived(this, tnc2);
         SharedPreferences p = Prefs.sp(this);
         String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));
