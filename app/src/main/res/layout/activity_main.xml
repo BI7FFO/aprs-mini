@@ -644,21 +644,27 @@
                 android:text="发送信标" />
         </FrameLayout>
 
-        <ScrollView
+        <FrameLayout
             android:id="@+id/page_timer"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:fillViewport="true"
-            android:scrollbars="vertical"
+            android:visibility="gone">
+
+            <ScrollView
+                android:id="@+id/page_timer_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:fillViewport="true"
+                android:paddingBottom="76dp"
+                android:scrollbars="vertical"
                 android:scrollbarThumbVertical="@color/green"
                 android:scrollbarStyle="outsideOverlay"
                 android:scrollbarSize="2dp"
                 android:scrollbarAlwaysDrawVerticalTrack="false"
-                android:fadeScrollbars="false"
-            android:visibility="gone">
+                android:fadeScrollbars="false">
 
-            <LinearLayout
+                <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -666,19 +672,6 @@
                 android:paddingTop="10dp"
                 android:paddingEnd="18dp"
                 android:paddingBottom="18dp">
-
-                <TextView
-                    android:id="@+id/btn_timer_toggle"
-                    android:layout_width="match_parent"
-                    android:layout_height="76dp"
-                    android:background="@drawable/bg_timer_off"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center"
-                    android:text="定时发送关"
-                    android:textColor="@color/white"
-                    android:textSize="20sp" />
 
                 <TextView
                     android:id="@+id/tv_timer_summary"
@@ -900,8 +893,20 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:text="提示：请在系统设置中关闭本应用的电池优化，并允许“闹钟和提醒”，否则深度睡眠时定时可能被延迟。" />
-            </LinearLayout>
-        </ScrollView>
+                </LinearLayout>
+            </ScrollView>
+
+            <TextView
+                android:id="@+id/btn_timer_toggle"
+                style="@style/Widget.ActionPrimary"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_gravity="bottom"
+                android:layout_marginStart="18dp"
+                android:layout_marginEnd="18dp"
+                android:layout_marginBottom="0dp"
+                android:text="开启定时发送" />
+        </FrameLayout>
 
         <ScrollView
             android:id="@+id/page_send"

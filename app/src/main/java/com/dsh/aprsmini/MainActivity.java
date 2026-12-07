@@ -3414,14 +3414,16 @@ public class MainActivity extends Activity
     private void refreshTimerUi() {
         timerOn = Prefs.timerEnabled(p);
         if (timerOn) {
-            btnTimerToggle.setBackgroundResource(R.drawable.bg_timer_on);
-            btnTimerToggle.setText("定时发送开");
+            btnTimerToggle.setBackgroundResource(R.drawable.bg_danger_btn);
+            btnTimerToggle.setText("停止定时发送");
+            btnTimerToggle.setTextColor(getColor(R.color.white));
             tvTimerSummary.setText("定时发送运行中。通知栏会常驻一条状态通知，点通知里的“停止”可随时结束。");
             tvTimerState.setText("运行中");
             tvTimerState.setTextColor(getColor(R.color.green));
         } else {
-            btnTimerToggle.setBackgroundResource(R.drawable.bg_timer_off);
-            btnTimerToggle.setText("定时发送关");
+            btnTimerToggle.setBackgroundResource(R.drawable.bg_primary_btn);
+            btnTimerToggle.setText("开启定时发送");
+            btnTimerToggle.setTextColor(getColor(R.color.white));
             tvTimerSummary.setText("当前未运行。开启后会按照设定间隔发送位置信标。");
             tvTimerState.setText("未运行");
             tvTimerState.setTextColor(getColor(R.color.muted));
