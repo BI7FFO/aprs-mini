@@ -2376,7 +2376,8 @@ public class MainActivity extends Activity
                 + "• 开启定时信标，使用独立的 iGate 信标间隔且不降频\n"
                 + "• APRS-IS→RF 转发默认开启，可在附加信息下方关闭\n"
                 + "• 锁定呼号、SSID、图标、使用方式、自动位置和定时开关\n"
-                + "关闭 iGate 时恢复开启前的设置快照。");
+                + "关闭 iGate 时恢复开启前的设置快照。\n\n"
+                + "建议在电台上开启繁忙禁发（BCLO），避免信道忙时发射。");
         return builder;
     }
 
