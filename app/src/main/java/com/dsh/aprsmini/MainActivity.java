@@ -139,6 +139,7 @@ public class MainActivity extends Activity
     private EditText etIgateGlobalInterval;
     private CheckBox cbIgateWhitelist;
     private CheckBox cbIgateBlacklist;
+    private CheckBox cbIgateGatePath;
     private TextView tvIgateListsFolder;
     private TextView tvIgateStatus;
     private TextView tvIgateLegalNotice;
@@ -442,6 +443,7 @@ public class MainActivity extends Activity
         etIgateGlobalInterval = findViewById(R.id.et_igate_global_interval);
         cbIgateWhitelist = findViewById(R.id.cb_igate_whitelist);
         cbIgateBlacklist = findViewById(R.id.cb_igate_blacklist);
+        cbIgateGatePath = findViewById(R.id.cb_igate_gate_path);
         tvIgateListsFolder = findViewById(R.id.tv_igate_lists_folder);
         tvIgateStatus = findViewById(R.id.tv_igate_status);
         tvIgateLegalNotice = findViewById(R.id.tv_igate_legal_notice);
@@ -1305,6 +1307,7 @@ public class MainActivity extends Activity
                 .putString(Prefs.IGATE_SNAP_GLOBAL_INTERVAL, Prefs.igateGlobalInterval(p))
                 .putBoolean(Prefs.IGATE_SNAP_WHITELIST, Prefs.igateWhitelist(p))
                 .putBoolean(Prefs.IGATE_SNAP_BLACKLIST, Prefs.igateBlacklist(p))
+                .putBoolean(Prefs.IGATE_SNAP_GATE_PATH, Prefs.igateGatePath(p))
                 .apply();
     }
 
@@ -1338,6 +1341,8 @@ public class MainActivity extends Activity
                 Prefs.igateWhitelist(p));
         boolean blacklist = p.getBoolean(Prefs.IGATE_SNAP_BLACKLIST,
                 Prefs.igateBlacklist(p));
+        boolean gatePath = p.getBoolean(Prefs.IGATE_SNAP_GATE_PATH,
+                Prefs.igateGatePath(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1360,6 +1365,7 @@ public class MainActivity extends Activity
                     .putString(Prefs.IGATE_GLOBAL_INTERVAL, global)
                     .putBoolean(Prefs.IGATE_WHITELIST, whitelist)
                     .putBoolean(Prefs.IGATE_BLACKLIST, blacklist)
+                    .putBoolean(Prefs.IGATE_GATE_PATH, gatePath)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)
@@ -1945,6 +1951,11 @@ public class MainActivity extends Activity
                 Prefs.putBool(p, Prefs.IGATE_WHITELIST, false);
             }
             Prefs.putBool(p, Prefs.IGATE_BLACKLIST, isChecked);
+        });
+        cbIgateGatePath.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.IGATE_GATE_PATH, isChecked);
+            }
         });
         tvIgateListsFolder.setOnClickListener(v -> IgateLists.openFolder(this));
         IgateLists.ensureFiles(this);

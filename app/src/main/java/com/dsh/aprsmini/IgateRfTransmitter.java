@@ -158,15 +158,16 @@ final class IgateRfTransmitter {
         if (source.equalsIgnoreCase(igateCall)) {
             return;
         }
+        boolean gatePath = Prefs.igateGatePath(p);
         List<String> packets = new ArrayList<>();
         synchronized (LOCK) {
             Position position = RF_POSITION.get(source);
             if (position != null && now - position.at <= RF_LOCAL_WINDOW_MS) {
                 packets.add(thirdParty(igateCall, position.source,
-                        position.destination, position.info));
+                        position.destination, position.info, gatePath));
             }
         }
-        packets.add(thirdParty(igateCall, h.source, h.destination, info));
+        packets.add(thirdParty(igateCall, h.source, h.destination, info, gatePath));
         final int preCarrier = preCarrier(p);
         EXECUTOR.execute(() -> {
             SharedPreferences current = Prefs.sp(context);
@@ -185,8 +186,10 @@ final class IgateRfTransmitter {
     }
 
     private static String thirdParty(String igateCall, String source,
-                                     String destination, String info) {
-        return igateCall + ">APRS:}" + source + ">" + destination
+                                     String destination, String info,
+                                     boolean gatePath) {
+        return igateCall + ">APRS" + (gatePath ? ",WIDE1-1" : "")
+                + ":}" + source + ">" + destination
                 + ",TCPIP," + igateCall + "*:" + info;
     }
 

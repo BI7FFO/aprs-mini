@@ -92,6 +92,7 @@ final class SettingsBinder {
     private EditText etIgateGlobalInterval;
     private CheckBox cbIgateWhitelist;
     private CheckBox cbIgateBlacklist;
+    private CheckBox cbIgateGatePath;
     private CheckBox cbMessageDelay;
     private EditText etMessageDelaySeconds;
     private CheckBox cbSendAck;
@@ -137,6 +138,7 @@ final class SettingsBinder {
         etIgateGlobalInterval = activity.findViewById(R.id.et_igate_global_interval);
         cbIgateWhitelist = activity.findViewById(R.id.cb_igate_whitelist);
         cbIgateBlacklist = activity.findViewById(R.id.cb_igate_blacklist);
+        cbIgateGatePath = activity.findViewById(R.id.cb_igate_gate_path);
         cbMessageDelay = activity.findViewById(R.id.cb_message_delay);
         etMessageDelaySeconds = activity.findViewById(R.id.et_message_delay_seconds);
         cbSendAck = activity.findViewById(R.id.cb_send_ack);
@@ -510,6 +512,7 @@ final class SettingsBinder {
         etIgateGlobalInterval.setText(Prefs.igateGlobalInterval(p));
         cbIgateWhitelist.setChecked(Prefs.igateWhitelist(p));
         cbIgateBlacklist.setChecked(Prefs.igateBlacklist(p));
+        cbIgateGatePath.setChecked(Prefs.igateGatePath(p));
         if (cbIgateWhitelist.isChecked() && cbIgateBlacklist.isChecked()) {
             cbIgateBlacklist.setChecked(false);
         }
@@ -557,6 +560,7 @@ final class SettingsBinder {
                 etIgateGlobalInterval.getText().toString().trim());
         Prefs.putBool(p, Prefs.IGATE_WHITELIST, cbIgateWhitelist.isChecked());
         Prefs.putBool(p, Prefs.IGATE_BLACKLIST, cbIgateBlacklist.isChecked());
+        Prefs.putBool(p, Prefs.IGATE_GATE_PATH, cbIgateGatePath.isChecked());
         Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
         Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
                 String.valueOf(currentAutoReplyDelaySeconds()));

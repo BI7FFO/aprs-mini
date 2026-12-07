@@ -2311,6 +2311,26 @@
                         android:layout_height="wrap_content"
                         android:text="关闭后只做 RF→APRS-IS 上传，不向射频发射。开启后仅按 APRS-IS 规范转发发给本地已听到电台的消息，并使用第三方封装。" />
 
+                    <CheckBox
+                        android:id="@+id/cb_igate_gate_path"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:buttonTint="@color/green"
+                        android:checked="false"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="启用 RF 转发路径 GATEPATH=WIDE1-1（推荐不开）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="只给 iGate 自己发出的 RF 短信息外层加 WIDE1-1；不会把 iGate 变成中继台。默认空路径，只发本地直频范围。" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
