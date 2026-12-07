@@ -111,6 +111,12 @@ public final class AprsIsSession {
         }
     }
 
+    /** Reconnects so a login filter added or removed by iGate takes effect. */
+    public void reconnect() {
+        stop();
+        start();
+    }
+
     /** Drops the connection and stops reconnecting. */
     public void stop() {
         Thread thread;
@@ -292,6 +298,12 @@ public final class AprsIsSession {
             }
             if (!verified) {
                 throw new AprsException("登录超时，服务器未返回验证结果");
+            }
+            if (Prefs.igateEnabled(p) && Prefs.igateRfTx(p)) {
+                // Ask for local-area messages so a bidirectional iGate can
+                // consider them for RF; the filter is not an RF transmit.
+                out.write("filter m/100\r\n");
+                out.flush();
             }
             s.setSoTimeout(READ_TIMEOUT_MS);
             synchronized (lock) {

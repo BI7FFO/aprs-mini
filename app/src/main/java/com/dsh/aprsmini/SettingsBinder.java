@@ -86,6 +86,7 @@ final class SettingsBinder {
     private EditText etIgateCooldown;
     private EditText etIgateInterval;
     private EditText etIgateComment;
+    private CheckBox cbIgateRfTx;
     private CheckBox cbMessageDelay;
     private EditText etMessageDelaySeconds;
     private CheckBox cbSendAck;
@@ -125,6 +126,7 @@ final class SettingsBinder {
         etIgateCooldown = activity.findViewById(R.id.et_igate_cooldown);
         etIgateInterval = activity.findViewById(R.id.et_igate_interval);
         etIgateComment = activity.findViewById(R.id.et_igate_comment);
+        cbIgateRfTx = activity.findViewById(R.id.cb_igate_rf_tx);
         cbMessageDelay = activity.findViewById(R.id.cb_message_delay);
         etMessageDelaySeconds = activity.findViewById(R.id.et_message_delay_seconds);
         cbSendAck = activity.findViewById(R.id.cb_send_ack);
@@ -492,6 +494,7 @@ final class SettingsBinder {
         etIgateCooldown.setText(String.valueOf(Prefs.igateCooldownSeconds(p)));
         etIgateInterval.setText(Prefs.igateInterval(p));
         etIgateComment.setText(Prefs.igateComment(p));
+        cbIgateRfTx.setChecked(Prefs.igateRfTx(p));
         etAutoReply.setText(Prefs.autoReplyText(p));
         etAutoReplyDelay.setText(String.valueOf(Prefs.autoReplyDelaySeconds(p)));
         btnIcon.setText(Icons.label(Prefs.icon(p)) + "   ▾");
@@ -529,6 +532,7 @@ final class SettingsBinder {
         Prefs.put(p, Prefs.IGATE_INTERVAL,
                 etIgateInterval.getText().toString().trim());
         Prefs.put(p, Prefs.IGATE_COMMENT, etIgateComment.getText().toString());
+        Prefs.putBool(p, Prefs.IGATE_RF_TX, cbIgateRfTx.isChecked());
         Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
         Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
                 String.valueOf(currentAutoReplyDelaySeconds()));

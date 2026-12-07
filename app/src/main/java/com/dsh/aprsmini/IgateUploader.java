@@ -10,8 +10,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * RF-heard APRS upload path. This build has no APRS-IS-to-RF downlink; future
- * transmit paths must remain subject to the radio-transmission rules.
+ * RF-to-APRS-IS upload path. RF output, when enabled, is handled by
+ * {@link IgateRfTransmitter} through the same iGate state machine.
  */
 final class IgateUploader {
 
@@ -44,6 +44,7 @@ final class IgateUploader {
         if (context == null) {
             return;
         }
+        IgateRfTransmitter.noteRfPacket(context, tnc2);
         SharedPreferences p = Prefs.sp(context);
         if (!eligible(p) || !LocationHelper.hasFine(context)) {
             return;

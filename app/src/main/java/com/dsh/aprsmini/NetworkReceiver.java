@@ -52,7 +52,11 @@ public final class NetworkReceiver {
                 if (!running || listener == null) {
                     return;
                 }
-                listener.onStatus(connected ? "网络接收中（仅本机定向消息）" : detail);
+                boolean igateRfTx = Prefs.igateEnabled(Prefs.sp(context))
+                        && Prefs.igateRfTx(Prefs.sp(context));
+                listener.onStatus(connected
+                        ? (igateRfTx ? "iGate 双向：APRS-IS 接收中" : "网络接收中")
+                        : detail);
             }
         });
         session.start();
@@ -66,6 +70,7 @@ public final class NetworkReceiver {
     }
 
     private void handleLine(String line) {
+        IgateRfTransmitter.handleIsLine(context, line);
         SharedPreferences p = Prefs.sp(context);
         String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));
         RecordEntry entry = AprsRecordParser.parse(line, "网络", own, true);

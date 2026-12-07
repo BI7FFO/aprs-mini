@@ -2291,6 +2291,26 @@
                         android:layout_marginTop="4dp"
                         android:text="开启 iGate 后，发送信标的附加消息改用这里；未开启时仍使用主页的附加消息。支持中文，按 UTF-8 发送，约 120 字节。" />
 
+                    <CheckBox
+                        android:id="@+id/cb_igate_rf_tx"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:buttonTint="@color/green"
+                        android:checked="true"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="允许 APRS-IS 消息转发到 RF（推荐开启）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="关闭后只做 RF→APRS-IS 上传，不向射频发射。开启后仅按 APRS-IS 规范转发发给本地已听到电台的消息及伴随位置，并使用第三方封装。" />
+
                     <TextView
                         android:id="@+id/tv_igate_legal_notice"
                         style="@style/Widget.Helper"

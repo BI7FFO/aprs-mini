@@ -133,6 +133,7 @@ public class MainActivity extends Activity
     private EditText etIgateCooldown;
     private EditText etIgateInterval;
     private EditText etIgateComment;
+    private CheckBox cbIgateRfTx;
     private TextView tvIgateStatus;
     private TextView tvIgateLegalNotice;
     private View inAppNotificationBanner;
@@ -429,6 +430,7 @@ public class MainActivity extends Activity
         etIgateCooldown = findViewById(R.id.et_igate_cooldown);
         etIgateInterval = findViewById(R.id.et_igate_interval);
         etIgateComment = findViewById(R.id.et_igate_comment);
+        cbIgateRfTx = findViewById(R.id.cb_igate_rf_tx);
         tvIgateStatus = findViewById(R.id.tv_igate_status);
         tvIgateLegalNotice = findViewById(R.id.tv_igate_legal_notice);
         inAppNotificationBanner = findViewById(R.id.in_app_notification_banner);
@@ -1228,6 +1230,7 @@ public class MainActivity extends Activity
         applyIgateAutoConfig();
         updateIgateUi();
         startReceiversIfNeeded();
+        AprsIsSession.get(this).reconnect();
         sendIgateBeaconNow(3);
     }
 
@@ -1284,6 +1287,7 @@ public class MainActivity extends Activity
                 .putBoolean(Prefs.IGATE_SNAP_REDUCE, Prefs.reduce(p))
                 .putString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p))
                 .putString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p))
+                .putBoolean(Prefs.IGATE_SNAP_RF_TX, Prefs.igateRfTx(p))
                 .apply();
     }
 
@@ -1308,6 +1312,7 @@ public class MainActivity extends Activity
         boolean reduce = p.getBoolean(Prefs.IGATE_SNAP_REDUCE, Prefs.reduce(p));
         String skip = p.getString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p));
         String threshold = p.getString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p));
+        boolean rfTx = p.getBoolean(Prefs.IGATE_SNAP_RF_TX, Prefs.igateRfTx(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1324,6 +1329,7 @@ public class MainActivity extends Activity
                     .putBoolean(Prefs.REDUCE, reduce)
                     .putString(Prefs.SKIP_COUNT, skip)
                     .putString(Prefs.THRESHOLD, threshold)
+                    .putBoolean(Prefs.IGATE_RF_TX, rfTx)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)
@@ -1364,6 +1370,7 @@ public class MainActivity extends Activity
         restoreIgateSnapshot();
         updateIgateUi();
         startReceiversIfNeeded();
+        AprsIsSession.get(this).reconnect();
         igateRestoring = false;
     }
 
@@ -1852,6 +1859,14 @@ public class MainActivity extends Activity
                 }
             }
         });
+        cbIgateRfTx.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppress) {
+                return;
+            }
+            Prefs.putBool(p, Prefs.IGATE_RF_TX, isChecked);
+            startReceiversIfNeeded();
+            AprsIsSession.get(this).reconnect();
+        });
         tvGpl.setOnClickListener(v -> showGplDialog());
         setupLegalNotice();
         setupIgateLegalNotice();
@@ -2013,9 +2028,10 @@ public class MainActivity extends Activity
             stopAudioService();
         }
 
+        boolean igateRfTx = igateOn && Prefs.igateRfTx(p);
         boolean networkWanted = cbUseNetwork.isChecked()
-                && !igateOn
-                && !Prefs.callsign(p).trim().isEmpty();
+                && !Prefs.callsign(p).trim().isEmpty()
+                && (!igateOn || igateRfTx);
         if (!networkWanted) {
             if (networkReceiver != null) {
                 stopNetworkReceiver();
@@ -2222,7 +2238,7 @@ public class MainActivity extends Activity
                 + "IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据\n"
                 + "其中 TCPIP,IGATECALL* 是强制的第三方路径；APRS-IS 路径必须在转发前移除。\n"
                 + "5. q 构造和 I 构造绝不能出现在 RF 上；除第三方封装包内部外，TCPIP 和 TCPXX 也不能出现在 RF 上。\n"
-                + "6. 当前版本只实现接收上传；以后加入双向发射时，必须实现上述本地电台判定、第三方封装和 qAR 规则，不能把 APRS-IS 普通数据包直接发射。\n"
+                + "6. 本应用在 iGate 开启且勾选“允许 APRS-IS 消息转发到 RF”时，只按上述条件转发消息；关闭勾选则只做 RF→APRS-IS 上传。不会把 APRS-IS 普通数据包直接发射。\n"
                 + "7. 任何 RF 发射都必须持有有效业余无线电操作证书和电台执照，在许可频段、功率和模式下使用本人呼号，不得造成有害干扰。\n"
                 + "8. 应做重复包抑制、同呼号速率限制和服务器政策要求的限速，避免 flooding。\n"
                 + "9. 参考 APRS-IS IGate Design / IGate Details、q 构造文档和 APRS Protocol Reference。\n\n"
@@ -2358,6 +2374,7 @@ public class MainActivity extends Activity
                 + "• 开启网络和音频\n"
                 + "• 首页切换为自动位置\n"
                 + "• 开启定时信标，使用独立的 iGate 信标间隔且不降频\n"
+                + "• APRS-IS→RF 转发默认开启，可在附加信息下方关闭\n"
                 + "• 锁定呼号、SSID、图标、使用方式、自动位置和定时开关\n"
                 + "关闭 iGate 时恢复开启前的设置快照。");
         return builder;

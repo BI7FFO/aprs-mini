@@ -52,6 +52,7 @@ public final class Prefs {
     public static final String IGATE_ENABLED = "igate_enabled";
     public static final String IGATE_COOLDOWN_SECONDS = "igate_cooldown_seconds";
     public static final String IGATE_INTERVAL = "igate_interval";
+    public static final String IGATE_RF_TX = "igate_rf_tx";
     public static final String IGATE_SNAPSHOT_VALID = "igate_snapshot_valid";
     public static final String IGATE_SNAP_SSID = "igate_snap_ssid";
     public static final String IGATE_SNAP_ICON = "igate_snap_icon";
@@ -67,6 +68,7 @@ public final class Prefs {
     public static final String IGATE_SNAP_REDUCE = "igate_snap_reduce";
     public static final String IGATE_SNAP_SKIP = "igate_snap_skip";
     public static final String IGATE_SNAP_THRESHOLD = "igate_snap_threshold";
+    public static final String IGATE_SNAP_RF_TX = "igate_snap_rf_tx";
     public static final String IGATE_COMMENT = "igate_comment";
     public static final String IGATE_LEGAL_CONFIRMED = "igate_legal_confirmed";
     public static final String BARO_ALT_OFFSET = "baro_alt_offset";
@@ -414,6 +416,10 @@ public final class Prefs {
 
     public static String igateInterval(SharedPreferences p) {
         return p.getString(IGATE_INTERVAL, DEF_IGATE_INTERVAL);
+    }
+
+    public static boolean igateRfTx(SharedPreferences p) {
+        return p.getBoolean(IGATE_RF_TX, true);
     }
 
     public static int igateCooldownSeconds(SharedPreferences p) {
