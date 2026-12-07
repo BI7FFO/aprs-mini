@@ -27,8 +27,7 @@ final class HeadingHelper {
     private static final double COMPASS_ALPHA = 0.45;
 
     private static final double GPS_PRIORITY_MIN_SPEED_MPS = 0.8;
-    private static final double OFFSET_LEARN_MIN_SPEED_MPS = 3.0;
-    private static final double OFFSET_LEARN_MAX_ACCURACY_M = 30.0;
+    private static final double OFFSET_LEARN_MAX_ACCURACY_M = 20.0;
     private static final double OFFSET_STABLE_TOLERANCE_DEG = 10.0;
     private static final int OFFSET_STABLE_SAMPLES = 4;
     private static final double OFFSET_RELEARN_TOLERANCE_DEG = 20.0;
@@ -69,6 +68,20 @@ final class HeadingHelper {
                 .putBoolean(Prefs.COMPASS_OFFSET_VERSION, true).apply();
         resetCandidate();
         mismatchCount = 0;
+    }
+
+    /** Faster learning only when the GPS fix is genuinely precise. */
+    private static double learnMinSpeed(double gpsAccuracy) {
+        if (Double.isNaN(gpsAccuracy) || Double.isInfinite(gpsAccuracy)) {
+            return 3.0;
+        }
+        if (gpsAccuracy <= 10.0) {
+            return 2.0;
+        }
+        if (gpsAccuracy <= OFFSET_LEARN_MAX_ACCURACY_M) {
+            return 2.5;
+        }
+        return Double.POSITIVE_INFINITY;
     }
 
     private static double declination(double lat, double lon, double altitude, long time) {
@@ -117,8 +130,9 @@ final class HeadingHelper {
         boolean gpsCourseTrusted = bearingValid && speedValid
                 && speedMps >= GPS_PRIORITY_MIN_SPEED_MPS
                 && (Double.isNaN(gpsAccuracy) || gpsAccuracy <= 50.0);
+        double learnMinSpeed = learnMinSpeed(gpsAccuracy);
         boolean learnTrusted = bearingValid && speedValid
-                && speedMps >= OFFSET_LEARN_MIN_SPEED_MPS
+                && speedMps >= learnMinSpeed
                 && gap >= 1000L
                 && HeadingMath.isValid(declination)
                 && compassValid && compassReliable
