@@ -174,10 +174,22 @@ final class StatusBarTapWatcher {
         if (duration > TAP_MAX_MS) {
             return;
         }
+        // The position events may arrive after ABS_MT_TRACKING_ID.  For a tap,
+        // the release point is a safe approximation of the missing start.
+        if (downY <= 0 && upY > 0) {
+            downY = upY;
+        }
+        if (downX <= 0 && upX > 0) {
+            downX = upX;
+        }
+        if (downY <= 0 || upY <= 0) {
+            return;
+        }
         if (Math.abs(upX - downX) + Math.abs(upY - downY) > TAP_MAX_SLOP_PX) {
             return;
         }
-        if (downY > statusBarPx && upY > statusBarPx) {
+        // Both endpoints, not just one, must be inside the status-bar strip.
+        if (downY > statusBarPx || upY > statusBarPx) {
             return;
         }
         Listener l = listener;
