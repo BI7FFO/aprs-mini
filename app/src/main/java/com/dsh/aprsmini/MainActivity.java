@@ -2184,7 +2184,14 @@ public class MainActivity extends Activity
         etPreCarrier.setEnabled(audioEnabled);
         etPreCarrier.setFocusable(audioEnabled);
         etPreCarrier.setClickable(audioEnabled);
-        cbAudioParse.setEnabled(receiveEnabled);
+        if (igateOn) {
+            // iGate needs audio parsing; keep it visibly and actually locked.
+            cbAudioParse.setEnabled(false);
+            cbAudioParse.setAlpha(0.4f);
+        } else {
+            cbAudioParse.setEnabled(receiveEnabled);
+            cbAudioParse.setAlpha(1f);
+        }
         levelMeter.setEnabled(receiveEnabled);
         if (squelchController != null) {
             squelchController.applyEnabled(receiveEnabled);
