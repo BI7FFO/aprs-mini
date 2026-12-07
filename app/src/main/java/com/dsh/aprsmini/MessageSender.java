@@ -110,6 +110,16 @@ public final class MessageSender {
         return sendBare(context, addressee, text, useNetwork, useAudio);
     }
 
+    /** Remote-control ACK: RF/AFSK only, never APRS-IS. */
+    public static Result sendRemoteAck(Context context, String addressee, String messageId) {
+        return sendAck(context, addressee, messageId, false, true);
+    }
+
+    /** Remote-control reply: RF/AFSK only, never APRS-IS. */
+    public static Result sendRemoteReply(Context context, String addressee, String text) {
+        return sendBare(context, addressee, text, false, true);
+    }
+
     private static Result sendBare(Context context, String addressee, String text,
                                    boolean useNetwork, boolean useAudio) {
         String to = AprsPacket.normalizeCallsign(addressee);

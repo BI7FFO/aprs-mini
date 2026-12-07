@@ -84,7 +84,7 @@ final class IgateRemoteControl {
         // active.  Only the state change itself is conditional.
         EXECUTOR.schedule(() -> {
             if (!c.messageId.isEmpty()) {
-                MessageSender.sendAck(context, c.from, c.messageId, false, true);
+                MessageSender.sendRemoteAck(context, c.from, c.messageId);
             }
             boolean changed = Prefs.igatePaused(Prefs.sp(context)) != c.pause;
             if (changed) {
@@ -92,8 +92,8 @@ final class IgateRemoteControl {
                 context.sendBroadcast(new Intent(ACTION_STATE)
                         .setPackage(context.getPackageName()));
             }
-            EXECUTOR.schedule(() -> MessageSender.sendAutoReply(
-                    context, c.from, c.pause ? "off" : "on", false, true),
+            EXECUTOR.schedule(() -> MessageSender.sendRemoteReply(
+                    context, c.from, c.pause ? "off" : "on"),
                     REPLY_DELAY_MS, TimeUnit.MILLISECONDS);
         }, ACK_DELAY_MS, TimeUnit.MILLISECONDS);
         return true;
