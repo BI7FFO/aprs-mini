@@ -51,6 +51,22 @@ public final class Prefs {
     public static final String PARSE_ONLY_OWN_MESSAGES = "parse_only_own_messages";
     public static final String IGATE_ENABLED = "igate_enabled";
     public static final String IGATE_COOLDOWN_SECONDS = "igate_cooldown_seconds";
+    public static final String IGATE_INTERVAL = "igate_interval";
+    public static final String IGATE_SNAPSHOT_VALID = "igate_snapshot_valid";
+    public static final String IGATE_SNAP_SSID = "igate_snap_ssid";
+    public static final String IGATE_SNAP_ICON = "igate_snap_icon";
+    public static final String IGATE_SNAP_FUZZY = "igate_snap_fuzzy";
+    public static final String IGATE_SNAP_USE_NETWORK = "igate_snap_use_network";
+    public static final String IGATE_SNAP_USE_AUDIO = "igate_snap_use_audio";
+    public static final String IGATE_SNAP_AUDIO_PARSE = "igate_snap_audio_parse";
+    public static final String IGATE_SNAP_POS_MANUAL = "igate_snap_pos_manual";
+    public static final String IGATE_SNAP_LON = "igate_snap_lon";
+    public static final String IGATE_SNAP_LAT = "igate_snap_lat";
+    public static final String IGATE_SNAP_TIMER = "igate_snap_timer";
+    public static final String IGATE_SNAP_INTERVAL = "igate_snap_interval";
+    public static final String IGATE_SNAP_REDUCE = "igate_snap_reduce";
+    public static final String IGATE_SNAP_SKIP = "igate_snap_skip";
+    public static final String IGATE_SNAP_THRESHOLD = "igate_snap_threshold";
     public static final String IGATE_COMMENT = "igate_comment";
     public static final String IGATE_LEGAL_CONFIRMED = "igate_legal_confirmed";
     public static final String BARO_ALT_OFFSET = "baro_alt_offset";
@@ -98,6 +114,7 @@ public final class Prefs {
     public static final String DEF_MSG_RETRY_ATTEMPTS = "5";
     public static final String DEF_AUTO_REPLY_DELAY_SECONDS = "0";
     public static final String DEF_IGATE_COOLDOWN_SECONDS = "30";
+    public static final String DEF_IGATE_INTERVAL = "60";
     public static final String DEF_SKIP = "2";
     public static final String DEF_THRESHOLD = "50";
     public static final String DEF_RADIUS = "500";
@@ -375,7 +392,6 @@ public final class Prefs {
     public static boolean igateBeaconMode(SharedPreferences p) {
         return igateEnabled(p)
                 && useNetwork(p)
-                && !useAudio(p)
                 && "10".equals(AprsPacket.normalizeSsid(ssidText(p)))
                 && "/r".equals(icon(p));
     }
@@ -394,6 +410,10 @@ public final class Prefs {
 
     public static boolean igateEnabled(SharedPreferences p) {
         return p.getBoolean(IGATE_ENABLED, false);
+    }
+
+    public static String igateInterval(SharedPreferences p) {
+        return p.getString(IGATE_INTERVAL, DEF_IGATE_INTERVAL);
     }
 
     public static int igateCooldownSeconds(SharedPreferences p) {

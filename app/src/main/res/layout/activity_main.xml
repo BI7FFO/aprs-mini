@@ -2140,7 +2140,7 @@
                         style="@style/Widget.SectionTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="iGate（仅上传）" />
+                        android:text="iGate" />
 
                     <CheckBox
                         android:id="@+id/cb_igate"
@@ -2160,7 +2160,7 @@
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="启用条件：SSID=10、信号塔图标（/r Antenna）、网络开启、音频发送关闭、关闭位置模糊、具备位置与精确位置权限。启用后强制开启自动位置、定时发送，并立即上传一次本机位置；iGate 自动信标不带速度和方向。SSID、图标、使用方式、定时开关和降频将锁定，发送间隔仍可修改。关闭 iGate 会自动停止定时发送。只上传，不下发，网络接收关闭。" />
+                        android:text="启用后会修改并锁定：SSID→10、图标→/r 信号塔、关闭位置模糊、开启网络和音频、自动位置、自动定时信标；呼号也会锁定。定时降频关闭，iGate 信标使用独立间隔（启用后可修改）。启用前会保存当前设置快照，关闭 iGate 时恢复。iGate 自动信标不带速度和方向。" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -2220,6 +2220,49 @@
                         android:layout_marginTop="4dp"
                         android:text="按 APRS-IS iGate 规范：不转发第三方 } 包、查询 ?、TCPIP/TCPXX/NOGATE/RFONLY 或已有 q 构造的包；上传路径追加 qAO,呼号-10。重复包和同呼号冷却内的包不会再次上传。" />
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="102dp"
+                            android:layout_height="wrap_content"
+                            android:text="iGate 信标间隔" />
+
+                        <EditText
+                            android:id="@+id/et_igate_interval"
+                            style="@style/Widget.Input"
+                            android:layout_width="72dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="text"
+                            android:maxLength="8"
+                            android:maxLines="1"
+                            android:text="60"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:text="秒 / m / h"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="iGate 开启后按此间隔发送本机信标；这里允许修改，不套用主页定时间隔，也不降低发送频率。" />
+
                     <TextView
                         style="@style/Widget.Label"
                         android:layout_width="match_parent"
@@ -2255,7 +2298,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:linksClickable="true"
-                        android:text="iGate 是把收到的射频 APRS 数据单向转发到 APRS-IS 的接收网关，不发射射频，也不向 RF 下发。使用 iGate 功能需遵守业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。" />
+                        android:text="iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启音频发送或双向模式会实际发射射频。使用 iGate 功能需遵守无线电发射与业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。" />
                 </LinearLayout>
 
                 <LinearLayout

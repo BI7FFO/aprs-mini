@@ -10,8 +10,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Receive-only RF-to-APRS-IS iGate. It never opens a downlink and only accepts
- * packets heard through the audio receiver.
+ * RF-heard APRS upload path. This build has no APRS-IS-to-RF downlink; future
+ * transmit paths must remain subject to the radio-transmission rules.
  */
 final class IgateUploader {
 
@@ -34,7 +34,6 @@ final class IgateUploader {
     static boolean eligible(SharedPreferences p) {
         return Prefs.igateEnabled(p)
                 && Prefs.useNetwork(p)
-                && !Prefs.useAudio(p)
                 && "10".equals(AprsPacket.normalizeSsid(Prefs.ssidText(p)))
                 && "/r".equals(Prefs.icon(p))
                 && !Prefs.fuzzy(p)

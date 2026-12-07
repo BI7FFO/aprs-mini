@@ -86,6 +86,7 @@ public class MainActivity extends Activity
     private int currentPage = PAGE_HOME;
     private int pendingAction = PENDING_NONE;
     private boolean suppress;
+    private boolean igateRestoring;
     private boolean receiverRegistered;
     private boolean relocating;
     private boolean sending;
@@ -130,6 +131,7 @@ public class MainActivity extends Activity
     private CheckBox cbParseOnlyOwn;
     private CheckBox cbIgate;
     private EditText etIgateCooldown;
+    private EditText etIgateInterval;
     private EditText etIgateComment;
     private TextView tvIgateStatus;
     private TextView tvIgateLegalNotice;
@@ -425,6 +427,7 @@ public class MainActivity extends Activity
         cbParseOnlyOwn = findViewById(R.id.cb_parse_only_own);
         cbIgate = findViewById(R.id.cb_igate);
         etIgateCooldown = findViewById(R.id.et_igate_cooldown);
+        etIgateInterval = findViewById(R.id.et_igate_interval);
         etIgateComment = findViewById(R.id.et_igate_comment);
         tvIgateStatus = findViewById(R.id.tv_igate_status);
         tvIgateLegalNotice = findViewById(R.id.tv_igate_legal_notice);
@@ -1218,22 +1221,150 @@ public class MainActivity extends Activity
         if (!igateEligible()) {
             return;
         }
-        Prefs.putBool(p, Prefs.IGATE_ENABLED, true);
-        if (!cbAudioParse.isChecked()) {
-            withSuppress(() -> {
-                cbAudioParse.setChecked(true);
-            });
-            Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
+        if (!Prefs.getBool(p, Prefs.IGATE_SNAPSHOT_VALID, false)) {
+            saveIgateSnapshot();
         }
-        Prefs.putBool(p, Prefs.REDUCE, false);
-        withSuppress(() -> {
-            cbReduce.setChecked(false);
-        });
-        forceIgateAutoPosition();
-        ensureMicPermission(true);
+        Prefs.putBool(p, Prefs.IGATE_ENABLED, true);
+        applyIgateAutoConfig();
         updateIgateUi();
         startReceiversIfNeeded();
         sendIgateBeaconNow(3);
+    }
+
+    private void applyIgateAutoConfig() {
+        p.edit()
+                .putString(Prefs.SSID_TEXT, "10")
+                .putString(Prefs.ICON, "/r")
+                .putBoolean(Prefs.FUZZY, false)
+                .putBoolean(Prefs.USE_NETWORK, true)
+                .putBoolean(Prefs.USE_AUDIO, true)
+                .putBoolean(Prefs.AUDIO_PARSE, true)
+                .putBoolean(Prefs.POS_MANUAL, false)
+                .putBoolean(Prefs.TIMER_ENABLED, true)
+                .putBoolean(Prefs.REDUCE, false)
+                .putLong(Prefs.NEXT_SEND_AT, 0L)
+                .apply();
+        withSuppress(() -> {
+            etSsid.setText("10");
+            btnIcon.setText(Icons.label("/r") + "   ▾");
+            cbFuzzy.setChecked(false);
+            cbUseNetwork.setChecked(true);
+            cbUseAudio.setChecked(true);
+            cbAudioParse.setChecked(true);
+            cbReduce.setChecked(false);
+        });
+        applySsidConstraints();
+        updateAudioControls(true);
+        forceIgateAutoPosition();
+        updateHomeBadges();
+        updateIdentityPreview();
+        timerOn = true;
+        startBeaconService(BeaconService.ACTION_START);
+        refreshTimerUi();
+        ensureMicPermission(true);
+    }
+
+    private void saveIgateSnapshot() {
+        saveHomeFields();
+        saveTimerFields();
+        withSuppress(() -> settingsBinder.saveToPrefs());
+        p.edit()
+                .putBoolean(Prefs.IGATE_SNAPSHOT_VALID, true)
+                .putString(Prefs.IGATE_SNAP_SSID, Prefs.ssidText(p))
+                .putString(Prefs.IGATE_SNAP_ICON, Prefs.icon(p))
+                .putBoolean(Prefs.IGATE_SNAP_FUZZY, Prefs.fuzzy(p))
+                .putBoolean(Prefs.IGATE_SNAP_USE_NETWORK, Prefs.useNetwork(p))
+                .putBoolean(Prefs.IGATE_SNAP_USE_AUDIO, Prefs.useAudio(p))
+                .putBoolean(Prefs.IGATE_SNAP_AUDIO_PARSE, Prefs.audioParse(p))
+                .putBoolean(Prefs.IGATE_SNAP_POS_MANUAL, Prefs.posManual(p))
+                .putString(Prefs.IGATE_SNAP_LON, Prefs.lonText(p))
+                .putString(Prefs.IGATE_SNAP_LAT, Prefs.latText(p))
+                .putBoolean(Prefs.IGATE_SNAP_TIMER, Prefs.timerEnabled(p))
+                .putString(Prefs.IGATE_SNAP_INTERVAL, Prefs.interval(p))
+                .putBoolean(Prefs.IGATE_SNAP_REDUCE, Prefs.reduce(p))
+                .putString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p))
+                .putString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p))
+                .apply();
+    }
+
+    private void restoreIgateSnapshot() {
+        if (!Prefs.getBool(p, Prefs.IGATE_SNAPSHOT_VALID, false)) {
+            return;
+        }
+        String ssid = p.getString(Prefs.IGATE_SNAP_SSID, Prefs.ssidText(p));
+        String icon = p.getString(Prefs.IGATE_SNAP_ICON, Prefs.icon(p));
+        boolean fuzzy = p.getBoolean(Prefs.IGATE_SNAP_FUZZY, Prefs.fuzzy(p));
+        boolean useNetwork = p.getBoolean(Prefs.IGATE_SNAP_USE_NETWORK,
+                Prefs.useNetwork(p));
+        boolean useAudio = p.getBoolean(Prefs.IGATE_SNAP_USE_AUDIO, Prefs.useAudio(p));
+        boolean audioParse = p.getBoolean(Prefs.IGATE_SNAP_AUDIO_PARSE,
+                Prefs.audioParse(p));
+        boolean posManual = p.getBoolean(Prefs.IGATE_SNAP_POS_MANUAL,
+                Prefs.posManual(p));
+        String lon = p.getString(Prefs.IGATE_SNAP_LON, Prefs.lonText(p));
+        String lat = p.getString(Prefs.IGATE_SNAP_LAT, Prefs.latText(p));
+        boolean timer = p.getBoolean(Prefs.IGATE_SNAP_TIMER, false);
+        String interval = p.getString(Prefs.IGATE_SNAP_INTERVAL, Prefs.interval(p));
+        boolean reduce = p.getBoolean(Prefs.IGATE_SNAP_REDUCE, Prefs.reduce(p));
+        String skip = p.getString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p));
+        String threshold = p.getString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p));
+
+        withSuppress(() -> {
+            p.edit()
+                    .putString(Prefs.SSID_TEXT, ssid)
+                    .putString(Prefs.ICON, icon)
+                    .putBoolean(Prefs.FUZZY, fuzzy)
+                    .putBoolean(Prefs.USE_NETWORK, useNetwork)
+                    .putBoolean(Prefs.USE_AUDIO, useAudio)
+                    .putBoolean(Prefs.AUDIO_PARSE, audioParse)
+                    .putBoolean(Prefs.POS_MANUAL, posManual)
+                    .putString(Prefs.LON_TEXT, lon)
+                    .putString(Prefs.LAT_TEXT, lat)
+                    .putString(Prefs.INTERVAL, interval)
+                    .putBoolean(Prefs.REDUCE, reduce)
+                    .putString(Prefs.SKIP_COUNT, skip)
+                    .putString(Prefs.THRESHOLD, threshold)
+                    .putBoolean(Prefs.TIMER_ENABLED, timer)
+                    .putLong(Prefs.NEXT_SEND_AT, 0L)
+                    .remove(Prefs.IGATE_SNAPSHOT_VALID)
+                    .apply();
+            settingsBinder.loadFromPrefs();
+            etInterval.setText(Prefs.interval(p));
+            cbReduce.setChecked(Prefs.reduce(p));
+            etSkipCount.setText(Prefs.skipCount(p));
+            etMoveThreshold.setText(Prefs.threshold(p));
+            setReduceFieldsEnabled(cbReduce.isChecked());
+        });
+        refreshHomeFromPrefs();
+        updateHomeBadges();
+        if (!posManual) {
+            refreshAutoFields();
+        }
+        timerOn = timer;
+        refreshTimerUi();
+        if (timer) {
+            startBeaconService(BeaconService.ACTION_START);
+        } else {
+            try {
+                stopService(new Intent(this, BeaconService.class));
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    private void disableIgateAndRestore() {
+        if (igateRestoring) {
+            return;
+        }
+        igateRestoring = true;
+        etLon.clearFocus();
+        etLat.clearFocus();
+        Prefs.putBool(p, Prefs.IGATE_ENABLED, false);
+        withSuppress(() -> cbIgate.setChecked(false));
+        restoreIgateSnapshot();
+        updateIgateUi();
+        startReceiversIfNeeded();
+        igateRestoring = false;
     }
 
     private void forceIgateAutoPosition() {
@@ -1250,12 +1381,6 @@ public class MainActivity extends Activity
         updateHomeBadges();
         if (changed) {
             refreshAutoFields();
-        }
-    }
-
-    private void stopTimerForIgateExit() {
-        if (Prefs.timerEnabled(p)) {
-            stopTimer();
         }
     }
 
@@ -1278,13 +1403,7 @@ public class MainActivity extends Activity
     }
 
     private boolean igateEligible() {
-        return !Prefs.callsign(p).trim().isEmpty()
-                && "10".equals(AprsPacket.normalizeSsid(Prefs.ssidText(p)))
-                && "/r".equals(Prefs.icon(p))
-                && cbUseNetwork.isChecked()
-                && !cbUseAudio.isChecked()
-                && !cbFuzzy.isChecked()
-                && LocationHelper.hasFine(this);
+        return LocationHelper.hasFine(this);
     }
 
     @Override
@@ -1298,53 +1417,38 @@ public class MainActivity extends Activity
         }
         boolean eligible = igateEligible();
         if (!eligible) {
-            if (cbIgate.isChecked()) {
-                withSuppress(() -> {
-                    cbIgate.setChecked(false);
-                });
-                Prefs.putBool(p, Prefs.IGATE_ENABLED, false);
-                stopTimerForIgateExit();
+            if (cbIgate.isChecked() && !igateRestoring) {
+                disableIgateAndRestore();
+                return;
             }
             cbIgate.setEnabled(false);
             cbIgate.setAlpha(0.4f);
             etIgateCooldown.setEnabled(false);
-            String reason;
-            if (Prefs.callsign(p).trim().isEmpty()) {
-                reason = "iGate 需要先填写呼号。";
-            } else if (!"10".equals(AprsPacket.normalizeSsid(Prefs.ssidText(p)))) {
-                reason = "iGate 需要 SSID=10。";
-            } else if (!"/r".equals(Prefs.icon(p))) {
-                reason = "iGate 需要信号塔图标（/r Antenna）。";
-            } else if (!LocationHelper.hasAny(this)) {
-                reason = "iGate 需要位置权限。";
-            } else if (!LocationHelper.hasFine(this)) {
-                reason = "iGate 需要精确位置权限（仅粗略定位不够）。";
-            } else if (!cbUseNetwork.isChecked()) {
-                reason = "iGate 需要开启网络方式。";
-            } else if (cbUseAudio.isChecked()) {
-                reason = "iGate 需要关闭音频发送方式。";
-            } else {
-                reason = "iGate 需要关闭位置模糊。";
+            if (etIgateInterval != null) {
+                etIgateInterval.setEnabled(false);
             }
-            tvIgateStatus.setText(reason);
+            tvIgateStatus.setText(!LocationHelper.hasAny(this)
+                    ? "iGate 需要位置权限。"
+                    : "iGate 需要精确位置权限（仅粗略定位不够）。");
         } else {
             cbIgate.setEnabled(true);
             cbIgate.setAlpha(1f);
             etIgateCooldown.setEnabled(true);
-            if (cbIgate.isChecked()) {
-                if (!cbAudioParse.isChecked()) {
-                    withSuppress(() -> {
-                        cbAudioParse.setChecked(true);
-                    });
-                    Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
+            if (etIgateInterval != null) {
+                etIgateInterval.setEnabled(true);
+            }
+            if (Prefs.igateEnabled(p)) {
+                if (!cbIgate.isChecked()) {
+                    withSuppress(() -> cbIgate.setChecked(true));
                 }
-                tvIgateStatus.setText("iGate 已启用：仅上传，不下发；网络接收关闭，音频发送关闭，音频解析接收中。");
+                tvIgateStatus.setText("iGate 已启用：自动配置已应用，自动位置与定时信标运行中；iGate 信标间隔 "
+                        + Prefs.igateInterval(p) + "（秒 / m / h）。");
             } else {
-                tvIgateStatus.setText("条件满足，可启用。仅上传，不下发。");
+                tvIgateStatus.setText("定位权限已具备，可启用。启用后自动配置并保存原设置快照。");
             }
         }
         updateAudioControls(cbUseAudio.isChecked());
-        boolean active = eligible && cbIgate.isChecked();
+        boolean active = eligible && Prefs.igateEnabled(p);
         if (active) {
             if (Prefs.posManual(p)) {
                 Prefs.putBool(p, Prefs.POS_MANUAL, false);
@@ -1355,12 +1459,12 @@ public class MainActivity extends Activity
                 Prefs.putBool(p, Prefs.REDUCE, false);
             }
             if (cbReduce.isChecked()) {
-                withSuppress(() -> {
-                    cbReduce.setChecked(false);
-                });
+                withSuppress(() -> cbReduce.setChecked(false));
             }
             if (!Prefs.timerEnabled(p)) {
-                startTimerNow();
+                timerOn = true;
+                startBeaconService(BeaconService.ACTION_START);
+                refreshTimerUi();
             }
         }
         applyIgateLocks(active);
@@ -1375,6 +1479,7 @@ public class MainActivity extends Activity
     }
 
     private void applyIgateLocks(boolean active) {
+        setIgateLocked(etCallsign, active);
         setIgateLocked(etSsid, active);
         setIgateLocked(btnSaveSsid, active);
         setIgateLocked(btnIcon, active);
@@ -1384,6 +1489,7 @@ public class MainActivity extends Activity
             setIgateLocked(cbAudioParse, true);
         }
         setIgateLocked(btnTimerToggle, active);
+        setIgateLocked(etInterval, active);
         setIgateLocked(cbReduce, active);
         setIgateLocked(etSkipCount, active);
         setIgateLocked(etMoveThreshold, active);
@@ -1399,9 +1505,7 @@ public class MainActivity extends Activity
             setFuzzyFieldsEnabled(cbFuzzy.isChecked());
         }
         if (active && cbAudioParse != null && !cbAudioParse.isChecked()) {
-            withSuppress(() -> {
-                cbAudioParse.setChecked(true);
-            });
+            withSuppress(() -> cbAudioParse.setChecked(true));
             Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
         }
     }
@@ -1691,7 +1795,7 @@ public class MainActivity extends Activity
                     cbIgate.setChecked(false);
                 });
                 updateIgateUi();
-                Toast.makeText(this, "iGate 需要 SSID=10、信号塔图标、网络开启、音频发送关闭",
+                Toast.makeText(this, "iGate 需要位置权限和精确位置权限",
                         Toast.LENGTH_LONG).show();
                 return;
             }
@@ -1706,10 +1810,7 @@ public class MainActivity extends Activity
             if (isChecked) {
                 enableIgateNow();
             } else {
-                Prefs.putBool(p, Prefs.IGATE_ENABLED, false);
-                stopTimerForIgateExit();
-                updateIgateUi();
-                startReceiversIfNeeded();
+                disableIgateAndRestore();
             }
         });
         etIgateCooldown.addTextChangedListener(new SimpleWatcher() {
@@ -1730,6 +1831,17 @@ public class MainActivity extends Activity
         etIgateCooldown.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus && !suppress) {
                 normalizeIgateCooldownField();
+            }
+        });
+        etIgateInterval.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.IGATE_INTERVAL, s.toString().trim());
+                    if (Prefs.igateEnabled(p) && Prefs.timerEnabled(p)) {
+                        startBeaconService(BeaconService.ACTION_RELOAD);
+                    }
+                }
             }
         });
         etIgateComment.addTextChangedListener(new SimpleWatcher() {
@@ -1910,7 +2022,7 @@ public class MainActivity extends Activity
             }
             if (tvNetworkStatus != null) {
                 if (igateOn) {
-                    tvNetworkStatus.setText("iGate 仅上传，网络接收已关闭。");
+                    tvNetworkStatus.setText("iGate 已启用，网络接收已关闭。");
                 } else {
                     tvNetworkStatus.setText(cbUseNetwork.isChecked()
                             ? "网络接收等待呼号。" : "网络接收未启用。");
@@ -2063,7 +2175,7 @@ public class MainActivity extends Activity
         if (tvIgateLegalNotice == null) {
             return;
         }
-        String text = "iGate 是把收到的射频 APRS 数据单向转发到 APRS-IS 的接收网关，不发射射频，也不向 RF 下发。使用 iGate 功能需遵守业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。";
+        String text = "iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启音频发送或双向模式会实际发射射频。使用 iGate 功能需遵守无线电发射与业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。";
         SpannableString span = new SpannableString(text);
         addLegalSpan(span, "业余无线电台管理", this::showIgateRadioLegalDialog);
         addLegalSpan(span, "个人信息与数据保护", this::showIgateDataLegalDialog);
@@ -2086,10 +2198,11 @@ public class MainActivity extends Activity
     private String igateTermBody(int index) {
         if (index == 0) {
             return "业余无线电台与 iGate（摘要）\n\n"
-                    + "1. iGate 的接收型上传不发射射频，但接收机、业余电台的设置和使用仍可能受当地业余无线电管理规定约束。\n"
-                    + "2. 应使用本人合法呼号和有效操作资格；不得冒用他人呼号，不得接收、传播依法禁止接收的内容。\n"
-                    + "3. 不同国家和地区对收信机、业余电台和网络网关的管理口径可能不同；如有疑问，应先咨询当地无线电管理机构。\n"
-                    + "4. 相关依据包括《中华人民共和国无线电管理条例》《业余无线电台管理办法》等。\n\n"
+                    + "1. 接收型 iGate 不发射射频；开启音频发送、双向 iGate 或其它发射路径时会实际发射，必须遵守无线电发射管理规定。\n"
+                    + "2. 发射应持有有效的业余无线电操作证书和电台执照，在许可频段、功率和模式下使用本人呼号，不得造成有害干扰。\n"
+                    + "3. 应遵守呼号标识、第三方通信、通信内容和业余业务非商业性等要求；不得冒用他人呼号或发射违法内容。\n"
+                    + "4. 接收机、业余电台和网络网关的设置使用也可能受当地无线电管理规定约束；如有疑问，先咨询当地无线电管理机构。\n"
+                    + "5. 相关依据包括《中华人民共和国无线电管理条例》《业余无线电台管理办法》等。\n\n"
                     + "本摘要仅供理解，不构成法律意见；具体以现行法规和当地无线电管理机构要求为准。";
         }
         if (index == 1) {
@@ -2102,8 +2215,8 @@ public class MainActivity extends Activity
                     + "本摘要仅供理解，不构成法律意见；具体以现行法规和专业意见为准。";
         }
         return "APRS-IS iGate 规范（摘要）\n\n"
-                + "1. iGate 只上传从射频收到、校验有效的 APRS 分组；不上传来自 APRS-IS 的分组。\n"
-                + "2. 接收型 iGate 不发射、不下发，上传路径使用 qAO,呼号-10；不修改数据部分。\n"
+                + "1. iGate 只转发从射频收到、校验有效的 APRS 分组；不上传来自 APRS-IS 的分组。\n"
+                + "2. 接收上传使用 qAO,呼号-10；双向 iGate 从射频上传使用 qAR。任何射频发射都必须符合当地无线电法规。\n"
                 + "3. 不转发 TCPIP、TCPXX、NOGATE、RFONLY、已有 q 构造、第三方 } 包和通用查询 ?。\n"
                 + "4. 应做重复包抑制和同呼号速率限制，避免重复上传和 flooding。\n"
                 + "5. 使用真实、合法的呼号和 APRS-IS 登录；遵守所连服务器政策和 APRS-IS 文档。\n"
@@ -2206,7 +2319,7 @@ public class MainActivity extends Activity
 
     private SpannableStringBuilder buildIgateGateBody(boolean[] confirmed,
                                                        Runnable refresh) {
-        String text = "iGate 是把收到的射频 APRS 数据单向转发到 APRS-IS 的接收网关，不发射射频，也不向 RF 下发。使用 iGate 功能需遵守业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。";
+        String text = "iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启音频发送或双向模式会实际发射射频。使用 iGate 功能需遵守无线电发射与业余无线电台管理、个人信息与数据保护及 APRS-IS iGate 规范。";
         SpannableStringBuilder builder = new SpannableStringBuilder(text);
         String[] terms = {"业余无线电台管理", "个人信息与数据保护", "APRS-IS iGate 规范"};
         for (int i = 0; i < terms.length; i++) {
@@ -2332,36 +2445,15 @@ public class MainActivity extends Activity
     }
 
     private void showIgateRadioLegalDialog() {
-        showLegalDialog("业余无线电台与 iGate（摘要）",
-                "业余无线电台与 iGate（摘要）\n\n"
-                        + "1. iGate 的接收型上传不发射射频，但接收机、业余电台的设置和使用仍可能受当地业余无线电管理规定约束。\n"
-                        + "2. 应使用本人合法呼号和有效操作资格；不得冒用他人呼号，不得接收、传播依法禁止接收的内容。\n"
-                        + "3. 不同国家和地区对收信机、业余电台和网络网关的管理口径可能不同；如有疑问，应先咨询当地无线电管理机构。\n"
-                        + "4. 相关依据包括《中华人民共和国无线电管理条例》《业余无线电台管理办法》等。\n\n"
-                        + "本摘要仅供理解，不构成法律意见；具体以现行法规和当地无线电管理机构要求为准。");
+        showLegalDialog(igateTermTitle(0), igateTermBody(0));
     }
 
     private void showIgateDataLegalDialog() {
-        showLegalDialog("iGate 数据与隐私（摘要）",
-                "iGate 数据与隐私（摘要）\n\n"
-                        + "1. APRS 呼号、位置、路径、短信和状态可能与其他信息结合识别到个人；把射频数据上传到公开 APRS-IS 属于收集、传输和公开处理。\n"
-                        + "2. 应遵循合法、正当、必要和诚信原则，只上传实现 iGate 目的所需的数据，不额外收集、拼接或公开敏感信息。\n"
-                        + "3. 接收和上传他人数据时，应尊重通信秘密、个人信息权益和当地数据保护规定；不得用于跟踪、骚扰或其他违法用途。\n"
-                        + "4. 使用境外 APRS-IS 服务器时，可能涉及数据出境；应按适用法律和服务器政策评估。\n"
-                        + "5. 相关依据包括《个人信息保护法》《数据安全法》《网络安全法》等。\n\n"
-                        + "本摘要仅供理解，不构成法律意见；具体以现行法规和专业意见为准。");
+        showLegalDialog(igateTermTitle(1), igateTermBody(1));
     }
 
     private void showIgateSpecDialog() {
-        showLegalDialog("APRS-IS iGate 规范（摘要）",
-                "APRS-IS iGate 规范（摘要）\n\n"
-                        + "1. iGate 只上传从射频收到、校验有效的 APRS 分组；不上传来自 APRS-IS 的分组。\n"
-                        + "2. 接收型 iGate 不发射、不下发，上传路径使用 qAO,呼号-10；不修改数据部分。\n"
-                        + "3. 不转发 TCPIP、TCPXX、NOGATE、RFONLY、已有 q 构造、第三方 } 包和通用查询 ?。\n"
-                        + "4. 应做重复包抑制和同呼号速率限制，避免重复上传和 flooding。\n"
-                        + "5. 使用真实、合法的呼号和 APRS-IS 登录；遵守所连服务器政策和 APRS-IS 文档。\n"
-                        + "6. 参考 APRS-IS IGate Design / IGate Details 和 APRS Protocol Reference。\n\n"
-                        + "本摘要仅供理解，具体以 APRS-IS 官方文档和服务器政策为准。");
+        showLegalDialog(igateTermTitle(2), igateTermBody(2));
     }
 
     private void addLegalSpan(SpannableString text, String term, Runnable action) {

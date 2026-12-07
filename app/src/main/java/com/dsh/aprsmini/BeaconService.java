@@ -116,7 +116,8 @@ public class BeaconService extends Service {
 
     private long intervalSeconds() {
         try {
-            return TimeInterval.parseSeconds(Prefs.interval(prefs));
+            return TimeInterval.parseSeconds(Prefs.igateEnabled(prefs)
+                    ? Prefs.igateInterval(prefs) : Prefs.interval(prefs));
         } catch (IllegalArgumentException e) {
             return 60L;
         }

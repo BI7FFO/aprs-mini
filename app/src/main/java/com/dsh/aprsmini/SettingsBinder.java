@@ -84,6 +84,7 @@ final class SettingsBinder {
     private CheckBox cbAutoGeoid;
     private CheckBox cbIgate;
     private EditText etIgateCooldown;
+    private EditText etIgateInterval;
     private EditText etIgateComment;
     private CheckBox cbMessageDelay;
     private EditText etMessageDelaySeconds;
@@ -122,6 +123,7 @@ final class SettingsBinder {
         cbAutoGeoid = activity.findViewById(R.id.cb_auto_geoid);
         cbIgate = activity.findViewById(R.id.cb_igate);
         etIgateCooldown = activity.findViewById(R.id.et_igate_cooldown);
+        etIgateInterval = activity.findViewById(R.id.et_igate_interval);
         etIgateComment = activity.findViewById(R.id.et_igate_comment);
         cbMessageDelay = activity.findViewById(R.id.cb_message_delay);
         etMessageDelaySeconds = activity.findViewById(R.id.et_message_delay_seconds);
@@ -488,6 +490,7 @@ final class SettingsBinder {
         cbParseOnlyOwn.setChecked(Prefs.parseOnlyOwnMessagesEnabled(p));
         cbIgate.setChecked(Prefs.igateEnabled(p));
         etIgateCooldown.setText(String.valueOf(Prefs.igateCooldownSeconds(p)));
+        etIgateInterval.setText(Prefs.igateInterval(p));
         etIgateComment.setText(Prefs.igateComment(p));
         etAutoReply.setText(Prefs.autoReplyText(p));
         etAutoReplyDelay.setText(String.valueOf(Prefs.autoReplyDelaySeconds(p)));
@@ -523,6 +526,8 @@ final class SettingsBinder {
         Prefs.putBool(p, Prefs.IGATE_ENABLED, cbIgate.isChecked());
         Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS,
                 String.valueOf(host.currentIgateCooldownSeconds()));
+        Prefs.put(p, Prefs.IGATE_INTERVAL,
+                etIgateInterval.getText().toString().trim());
         Prefs.put(p, Prefs.IGATE_COMMENT, etIgateComment.getText().toString());
         Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
         Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
