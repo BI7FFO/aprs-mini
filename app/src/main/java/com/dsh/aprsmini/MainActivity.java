@@ -3925,10 +3925,8 @@ public class MainActivity extends Activity
             return;
         }
         if (statusBarWatcher == null) {
-            int screenWidth = getResources().getDisplayMetrics().widthPixels;
-            int screenHeight = getResources().getDisplayMetrics().heightPixels;
             statusBarWatcher = new StatusBarTapWatcher(this, statusBarHeightPx(),
-                    screenWidth, screenHeight, this::scrollCurrentPageToTop);
+                    this::scrollCurrentPageToTop);
         }
         statusBarWatcher.start();
     }
