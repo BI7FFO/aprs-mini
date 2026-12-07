@@ -2309,7 +2309,7 @@
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="关闭后只做 RF→APRS-IS 上传，不向射频发射。开启后仅按 APRS-IS 规范转发发给本地已听到电台的消息及伴随位置，并使用第三方封装。" />
+                        android:text="关闭后只做 RF→APRS-IS 上传，不向射频发射。开启后仅按 APRS-IS 规范转发发给本地已听到电台的消息，并使用第三方封装。" />
 
                     <TextView
                         android:id="@+id/tv_igate_legal_notice"

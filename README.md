@@ -272,7 +272,7 @@ iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启“允许 APRS
 
 - RF→APRS-IS 只转发校验有效、控制字段 0x03、PID 0xF0 的 AX.25 UI 帧；不转发 APRS-IS 来源、第三方 `}` 包中的 TCPIP/TCPXX、通用查询 `?`、路径含 TCPIP/TCPXX/NOGATE/RFONLY 的包；不要开启 TNC PASSALL。
 - 接收上传用 `qAO,呼号-10`；双向 iGate 用 `qAR,呼号-10`。除 q 构造和 IGate 呼号外不修改原始路径。
-- APRS-IS→RF 只能转发消息及伴随位置，且必须同时满足：
+- APRS-IS→RF 只能转发消息，且必须同时满足：
   - 收信台在预设时间内被本地 RF 听到并在范围内
   - 发信台近期没有被 RF 直接听到
   - 发信台路径不含 TCPXX/NOGATE/RFONLY
