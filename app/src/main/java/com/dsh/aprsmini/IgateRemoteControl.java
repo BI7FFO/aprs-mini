@@ -34,8 +34,37 @@ final class IgateRemoteControl {
                 && !Prefs.remoteResumeCode(p).trim().isEmpty();
     }
 
+    /**
+     * Detects the control channel, not a fixed code string.  Any directed
+     * message from the configured remote callsign to this iGate callsign is
+     * sensitive and must never be uploaded, even before it is known whether
+     * the text is a pause or resume code.
+     */
     static boolean isControlMessage(Context context, String tnc2) {
-        return parse(context, tnc2) != null;
+        if (context == null || tnc2 == null) {
+            return false;
+        }
+        SharedPreferences p = Prefs.sp(context);
+        if (!Prefs.igateEnabled(p)) {
+            return false;
+        }
+        String target = Prefs.remoteTarget(p).trim();
+        if (target.isEmpty() || !AprsPacket.isValidAddressee(target)) {
+            return false;
+        }
+        Ax25Codec.Header h = Ax25Codec.parseTnc2(tnc2);
+        if (h == null || h.source == null || h.info == null
+                || h.info.length() < 11 || h.info.charAt(0) != ':'
+                || h.info.charAt(10) != ':') {
+            return false;
+        }
+        String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));
+        String addressee = h.info.substring(1, 10).trim().toUpperCase(Locale.US);
+        String from = AprsPacket.normalizeCallsign(h.source);
+        return !own.isEmpty() && !from.isEmpty()
+                && !from.equalsIgnoreCase(own)
+                && own.equalsIgnoreCase(addressee)
+                && targetMatches(target, from);
     }
 
     /** Returns true when this message is a valid control command. */

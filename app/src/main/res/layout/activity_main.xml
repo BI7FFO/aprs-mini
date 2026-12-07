@@ -2693,7 +2693,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="遥毙只接受音频/RF收到的消息：控制消息会写入本地记录，但不会上传 APRS-IS、不会被转发到 RF；网络控制码不执行。收到控制先 ACK，下线码回复 off、上线码回复 on；重复码同样回复，已处于目标状态时不重复切换。" />
+                        android:text="遥毙只接受音频/RF：配置的遥毙呼号发给本机的消息自动按控制通道处理，写入本地记录但不上传 APRS-IS、不转发 RF；网络控制码不执行。文本匹配上下线码才 ACK 并回复 off/on；重复码同样回复，已处于目标状态时不重复切换。" />
 
                     <TextView
                         android:id="@+id/tv_igate_legal_notice"
