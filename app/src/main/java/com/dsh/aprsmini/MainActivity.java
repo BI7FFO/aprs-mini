@@ -259,6 +259,11 @@ public class MainActivity extends Activity
                 return;
             }
             String action = intent.getAction();
+            if (IgateRemoteControl.ACTION_STATE.equals(action)) {
+                refreshRemoteState();
+                updateIgateUi();
+                return;
+            }
             if (BeaconSender.ACTION_RESULT.equals(action)) {
                 refreshHomeFromPrefs();
                 refreshTimerUi();
@@ -1617,7 +1622,9 @@ public class MainActivity extends Activity
                 if (!cbIgate.isChecked()) {
                     withSuppress(() -> cbIgate.setChecked(true));
                 }
-                tvIgateStatus.setText("iGate 已启用：自动配置已应用，自动位置与定时信标运行中；iGate 信标间隔 "
+                tvIgateStatus.setText(Prefs.igatePaused(p)
+                        ? "iGate 已暂停转发：IS→RF 和 RF→IS 暂停，iGate 未关闭，音频解析保留。"
+                        : "iGate 已启用：自动配置已应用，自动位置与定时信标运行中；iGate 信标间隔 "
                         + Prefs.igateInterval(p) + "（秒 / m / h）。");
             } else {
                 tvIgateStatus.setText("定位权限已具备，可启用。启用后自动配置并保存原设置快照。");
@@ -4627,6 +4634,7 @@ public class MainActivity extends Activity
             filter.addAction(AudioReceiveService.ACTION_LEVEL);
             filter.addAction(AudioReceiveService.ACTION_STATE);
         filter.addAction(MessageRetryTracker.ACTION_STATE);
+            filter.addAction(IgateRemoteControl.ACTION_STATE);
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(resultReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             } else {
@@ -4653,6 +4661,7 @@ public class MainActivity extends Activity
         super.onResume();
         foregroundActivity = this;
         updateIgateUi();
+        refreshRemoteState();
         if (recordsController != null) {
             recordsController.onResume();
         }
