@@ -106,7 +106,8 @@ final class IgateUploader {
         if (!path.isEmpty()) {
             upload.append(',').append(path);
         }
-        upload.append(",qAO,").append(igateCall).append(':').append(info);
+        upload.append(',').append(Prefs.igateRfTx(p) ? "qAR" : "qAO")
+                .append(',').append(igateCall).append(':').append(info);
         final String packet = upload.toString();
         EXECUTOR.execute(() -> {
             // iGate may have been switched off while this upload was queued.
