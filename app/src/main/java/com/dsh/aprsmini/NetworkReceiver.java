@@ -71,9 +71,10 @@ public final class NetworkReceiver {
 
     private void handleLine(String line) {
         if (IgateRemoteControl.isControlMessage(context, line)) {
-            // Network control is never executed, acknowledged, or forwarded to
-            // RF.  Keep a local-only record; it still must never be uploaded.
+            // Network control is acknowledged on APRS-IS but never executed,
+            // never auto-replied, and never forwarded to RF.
             recordNetworkPacket(line);
+            IgateRemoteControl.ackNetworkOnly(context, line);
             return;
         }
         IgateRfTransmitter.handleIsLine(context, line);

@@ -99,6 +99,21 @@ final class IgateRemoteControl {
         return true;
     }
 
+    /**
+     * APRS-IS control is acknowledged but never executed.  The sender gets a
+     * normal ACK on the same transport, while state, off/on reply and RF are
+     * all left untouched.
+     */
+    static void ackNetworkOnly(Context context, String tnc2) {
+        Control c = parse(context, tnc2);
+        if (c == null || c.messageId.isEmpty()) {
+            return;
+        }
+        EXECUTOR.schedule(() -> MessageSender.sendAck(
+                        context, c.from, c.messageId, true, false),
+                ACK_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
     static void toggleManually(Context context) {
         SharedPreferences p = Prefs.sp(context);
         Prefs.putBool(p, Prefs.IGATE_PAUSED, !Prefs.igatePaused(p));
