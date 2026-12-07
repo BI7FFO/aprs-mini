@@ -67,6 +67,7 @@ public final class AprsIsSession {
     private BufferedReader reader;
     private BufferedWriter writer;
     private volatile Thread worker;
+    private volatile long generation;
     private long lastUsedAt;
 
     private AprsIsSession(Context context) {
@@ -105,7 +106,8 @@ public final class AprsIsSession {
                 return;
             }
             wanted = true;
-            worker = new Thread(this::run, "aprs-is-session");
+            final long token = ++generation;
+            worker = new Thread(() -> run(token), "aprs-is-session");
             worker.setDaemon(true);
             worker.start();
         }
@@ -122,6 +124,7 @@ public final class AprsIsSession {
         Thread thread;
         synchronized (lock) {
             wanted = false;
+            generation++;
             thread = worker;
             worker = null;
             closeLocked();
@@ -197,9 +200,9 @@ public final class AprsIsSession {
         }
     }
 
-    private void run() {
+    private void run(long token) {
         long backoffMs = 2000L;
-        while (wanted) {
+        while (wanted && token == generation) {
             if (listener == null
                     && System.currentTimeMillis() - lastUsedAt > IDLE_WITHOUT_LISTENER_MS) {
                 synchronized (lock) {
@@ -210,7 +213,7 @@ public final class AprsIsSession {
                 return;
             }
             try {
-                connect();
+                connect(token);
                 backoffMs = 2000L;
                 readLoop();
             } catch (AprsException e) {
@@ -221,10 +224,12 @@ public final class AprsIsSession {
                 notifyState(false, "网络错误：" + lastError);
             } finally {
                 synchronized (lock) {
-                    closeLocked();
+                    if (token == generation) {
+                        closeLocked();
+                    }
                 }
             }
-            if (!wanted) {
+            if (!wanted || token != generation) {
                 break;
             }
             sleep(backoffMs);
@@ -233,7 +238,7 @@ public final class AprsIsSession {
         notifyState(false, "网络会话已停止");
     }
 
-    private void connect() throws AprsException {
+    private void connect(long token) throws AprsException {
         SharedPreferences p = Prefs.sp(context);
         String call = Prefs.callsign(p).trim();
         String ssid = AprsPacket.normalizeSsid(Prefs.ssidText(p));
@@ -318,6 +323,10 @@ public final class AprsIsSession {
             }
             s.setSoTimeout(READ_TIMEOUT_MS);
             synchronized (lock) {
+                if (token != generation) {
+                    closeQuietly(s);
+                    throw new AprsException("会话已替换");
+                }
                 socket = s;
                 reader = in;
                 writer = out;
