@@ -14,6 +14,9 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 /** Foreground microphone service: keeps AFSK reception running in background. */
 public class AudioReceiveService extends Service {
 
@@ -30,11 +33,17 @@ public class AudioReceiveService extends Service {
 
     private AudioRx receiver;
     private boolean started;
+    private ExecutorService packetExecutor;
 
     @Override
     public void onCreate() {
         super.onCreate();
         createChannel();
+        packetExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "aprs-audio-packets");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     @Override
@@ -76,22 +85,13 @@ public class AudioReceiveService extends Service {
 
                 @Override
                 public void onPacket(String tnc2) {
-                    IgateRemoteControl.handleReceived(AudioReceiveService.this, tnc2, "音频");
-                    IgateUploader.handleReceived(AudioReceiveService.this, tnc2);
-                    SharedPreferences p = Prefs.sp(AudioReceiveService.this);
-                    String own = AprsPacket.source(
-                            Prefs.callsign(p), Prefs.ssidText(p));
-                    RecordEntry entry = AprsRecordParser.parse(tnc2, "音频", "", false);
-                    if (entry != null) {
-                        boolean nonOwnMessage = "定向消息".equals(entry.type)
-                                && !own.equalsIgnoreCase(entry.to);
-                        if (Prefs.parseOnlyOwnMessagesEnabled(p) && nonOwnMessage) {
-                            return;
-                        }
-                        RecordStore.add(AudioReceiveService.this, entry);
+                    // Decode thread must return immediately.  Uploads, record
+                    // writes and reply scheduling run on a separate thread so
+                    // a slow disk/network cannot overflow the audio buffer.
+                    ExecutorService executor = packetExecutor;
+                    if (executor != null) {
+                        executor.execute(() -> handlePacket(tnc2));
                     }
-                    AutoReplyHelper.handleReceived(
-                            AudioReceiveService.this, tnc2, "音频");
                 }
 
                 @Override
@@ -103,6 +103,22 @@ public class AudioReceiveService extends Service {
         }
         broadcastState(true, "音频后台解析中");
         return START_STICKY;
+    }
+
+    private void handlePacket(String tnc2) {
+        IgateRemoteControl.handleReceived(this, tnc2, "音频");
+        IgateUploader.handleReceived(this, tnc2);
+        SharedPreferences p = Prefs.sp(this);
+        String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));
+        RecordEntry entry = AprsRecordParser.parse(tnc2, "音频", "", false);
+        if (entry != null) {
+            boolean nonOwnMessage = "定向消息".equals(entry.type)
+                    && !own.equalsIgnoreCase(entry.to);
+            if (!Prefs.parseOnlyOwnMessagesEnabled(p) || !nonOwnMessage) {
+                RecordStore.add(this, entry);
+            }
+        }
+        AutoReplyHelper.handleReceived(this, tnc2, "音频");
     }
 
     private void startForegroundCompat() {
@@ -170,6 +186,11 @@ public class AudioReceiveService extends Service {
     @Override
     public void onDestroy() {
         stopReceiver();
+        ExecutorService executor = packetExecutor;
+        packetExecutor = null;
+        if (executor != null) {
+            executor.shutdownNow();
+        }
         super.onDestroy();
     }
 
