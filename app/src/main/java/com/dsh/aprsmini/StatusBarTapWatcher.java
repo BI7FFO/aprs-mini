@@ -35,14 +35,19 @@ final class StatusBarTapWatcher {
     private final Context context;
     private final Listener listener;
     private final int statusBarPx;
+    private final int screenHeightPx;
+    private volatile int rawStatusBarPx;
 
     private volatile boolean running;
     private Process process;
     private Thread thread;
 
-    StatusBarTapWatcher(Context context, int statusBarPx, Listener listener) {
+    StatusBarTapWatcher(Context context, int statusBarPx, int screenHeightPx,
+                        Listener listener) {
         this.context = context.getApplicationContext();
         this.statusBarPx = Math.max(statusBarPx, 40);
+        this.screenHeightPx = Math.max(screenHeightPx, 1);
+        this.rawStatusBarPx = this.statusBarPx;
         this.listener = listener;
     }
 
@@ -51,6 +56,7 @@ final class StatusBarTapWatcher {
             return;
         }
         running = true;
+        rawStatusBarPx = statusBarPx;
         killStaleReaders();
         thread = new Thread(this::loop, "aprs-statusbar");
         thread.setDaemon(true);
@@ -74,6 +80,52 @@ final class StatusBarTapWatcher {
         }
     }
 
+    /** Reads the touchscreen ABS_MT_POSITION_Y range and scales the top strip. */
+    private int resolveRawStatusBarPx() {
+        int maxY = 0;
+        BufferedReader reader = null;
+        try {
+            Process p = new ProcessBuilder("su", "-c", "getevent -p")
+                    .redirectErrorStream(true)
+                    .start();
+            reader = new BufferedReader(new InputStreamReader(
+                    p.getInputStream(), StandardCharsets.UTF_8));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                // getevent -p may print ABS codes (0036 = ABS_MT_POSITION_Y)
+                // instead of names, depending on the Android build.
+                if (!trimmed.startsWith("0036")
+                        && !line.contains("ABS_MT_POSITION_Y")
+                        && !line.contains("ABS_Y")) {
+                    continue;
+                }
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("max\\s+(\\d+)")
+                        .matcher(line);
+                if (m.find()) {
+                    try {
+                        maxY = Math.max(maxY, Integer.parseInt(m.group(1)));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (reader != null) {
+                try {
+                    reader.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+        if (maxY <= 0) {
+            return statusBarPx;
+        }
+        long scaled = (long) statusBarPx * maxY / screenHeightPx;
+        return (int) Math.max(1L, Math.min(maxY, scaled));
+    }
+
     /** A killed app leaves its root reader behind; sweep it before starting. */
     private void killStaleReaders() {
         try {
@@ -89,6 +141,7 @@ final class StatusBarTapWatcher {
         while (running) {
             BufferedReader reader = null;
             try {
+                rawStatusBarPx = resolveRawStatusBarPx();
                 Process p = new ProcessBuilder("su", "-c", "getevent -lt")
                         .redirectErrorStream(true)
                         .start();
@@ -174,10 +227,25 @@ final class StatusBarTapWatcher {
         if (duration > TAP_MAX_MS) {
             return;
         }
+        // Position events can arrive after the touch-down event.  For a tap,
+        // the release point is a safe approximation of the missing start.
+        if (downY <= 0 && upY > 0) {
+            downY = upY;
+        }
+        if (downX <= 0 && upX > 0) {
+            downX = upX;
+        }
+        if (downY <= 0 || upY <= 0) {
+            return;
+        }
         if (Math.abs(upX - downX) + Math.abs(upY - downY) > TAP_MAX_SLOP_PX) {
             return;
         }
-        if (downY > statusBarPx && upY > statusBarPx) {
+        // Both endpoints must be inside the status-bar strip.  Using OR here
+        // is essential: a tap that starts at the top but ends in content, or
+        // starts at y=0 and ends at the bottom, is not a status-bar tap.
+        int limit = rawStatusBarPx;
+        if (downY > limit || upY > limit) {
             return;
         }
         Listener l = listener;

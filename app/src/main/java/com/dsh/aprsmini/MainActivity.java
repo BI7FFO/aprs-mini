@@ -4323,6 +4323,7 @@ public class MainActivity extends Activity
         }
         if (statusBarWatcher == null) {
             statusBarWatcher = new StatusBarTapWatcher(this, statusBarHeightPx(),
+                    getResources().getDisplayMetrics().heightPixels,
                     this::scrollCurrentPageToTop);
         }
         statusBarWatcher.start();
