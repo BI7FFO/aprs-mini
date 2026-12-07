@@ -143,6 +143,8 @@ public class MainActivity extends Activity
     private CheckBox cbRemoteEnabled;
     private TextView tvRemoteState;
     private TextView tvRemoteWarning;
+    private TextView tvRemotePauseWarning;
+    private TextView tvRemoteResumeWarning;
     private CheckBox cbIgateWhitelist;
     private CheckBox cbIgateBlacklist;
     private CheckBox cbIgateGatePath;
@@ -246,8 +248,6 @@ public class MainActivity extends Activity
     private TextView btnBackgroundLocation;
     private TextView btnNotification;
     private TextView btnStorage;
-    private TextView btnRoot;
-    private StatusBarTapWatcher statusBarWatcher;
     private TextView tvPermissionStatus;
     private TextView tvGpl;
     private TextView tvLegalNotice;
@@ -324,7 +324,6 @@ public class MainActivity extends Activity
                 btnResetSquelch, p);
         squelchController.bind();
         maybeAskStorageOnce();
-        maybeRestoreRootGrant();
         setupNavigation();
         setupHomeListeners();
         setupTimerListeners();
@@ -454,6 +453,8 @@ public class MainActivity extends Activity
         cbRemoteEnabled = findViewById(R.id.cb_remote_enabled);
         tvRemoteState = findViewById(R.id.tv_remote_state);
         tvRemoteWarning = findViewById(R.id.tv_remote_warning);
+        tvRemotePauseWarning = findViewById(R.id.tv_remote_pause_warning);
+        tvRemoteResumeWarning = findViewById(R.id.tv_remote_resume_warning);
         cbIgateWhitelist = findViewById(R.id.cb_igate_whitelist);
         cbIgateBlacklist = findViewById(R.id.cb_igate_blacklist);
         cbIgateGatePath = findViewById(R.id.cb_igate_gate_path);
@@ -491,11 +492,6 @@ public class MainActivity extends Activity
         btnBackgroundLocation = findViewById(R.id.btn_background_location);
         btnNotification = findViewById(R.id.btn_notification);
         btnStorage = findViewById(R.id.btn_storage);
-        btnRoot = findViewById(R.id.btn_root);
-        if (btnRoot != null) {
-            btnRoot.setOnClickListener(v -> requestRootPermission());
-            paintRootButton(rootState);
-        }
         tvPermissionStatus = findViewById(R.id.tv_permission_status);
         tvGpl = findViewById(R.id.tv_gpl);
         tvLegalNotice = findViewById(R.id.tv_legal_notice);
@@ -580,11 +576,6 @@ public class MainActivity extends Activity
         } else {
             updateIdentityPreview();
             refreshPermissionStatus();
-        }
-        if (page == PAGE_SETTINGS || page == PAGE_RECORDS) {
-            stopStatusBarWatcher();
-        } else {
-            startStatusBarWatcher();
         }
         updateIgateUi();
         startLiveMotionIfNeeded();
@@ -1468,47 +1459,77 @@ public class MainActivity extends Activity
         String target = etRemoteTarget.getText().toString().trim();
         String pause = etRemotePause.getText().toString().trim();
         String resume = etRemoteResume.getText().toString().trim();
-        if (!cbRemoteEnabled.isChecked()) {
-            tvRemoteWarning.setText("遥毙控制未启用，上线码/下线码不会工作。");
+        boolean enabled = cbRemoteEnabled.isChecked();
+
+        String general = null;
+        if (!enabled) {
+            general = "遥毙控制未启用，上线码/下线码不会工作。";
+        } else if (target.isEmpty()) {
+            general = "控制呼号为空：该遥毙消息无效，上线码/下线码不会工作。";
+        } else if (!AprsPacket.isValidAddressee(target)) {
+            general = "控制呼号格式无效：请填 BG4MXH 或 BG4MXH-7，"
+                    + "该遥毙消息不会工作。";
+        }
+        if (general == null) {
+            tvRemoteWarning.setVisibility(View.GONE);
+        } else {
+            tvRemoteWarning.setText(general);
             tvRemoteWarning.setVisibility(View.VISIBLE);
+        }
+
+        if (!enabled) {
+            tvRemotePauseWarning.setVisibility(View.GONE);
+            tvRemoteResumeWarning.setVisibility(View.GONE);
             return;
         }
-        if (target.isEmpty()) {
-            tvRemoteWarning.setText("控制呼号为空：该遥毙消息无效，上线码/下线码不会工作。");
-            tvRemoteWarning.setVisibility(View.VISIBLE);
-            return;
+
+        String pauseMessage = null;
+        if (pause.isEmpty()) {
+            pauseMessage = "下线码为空，暂停不会工作。";
+        } else if (!AprsPacket.isValidMessageText(pause)) {
+            pauseMessage = "下线码无效：仅可打印 ASCII，最多 67 字符。";
+        } else {
+            java.util.List<String> notes = new java.util.ArrayList<>();
+            if (pause.length() < 6) {
+                notes.add("少于 6 位，码长太短，可能不安全");
+            }
+            if (pause.equalsIgnoreCase(resume)) {
+                notes.add("与上线码相同，将优先按下线码暂停");
+            }
+            if (!notes.isEmpty()) {
+                pauseMessage = android.text.TextUtils.join("；", notes);
+            }
         }
-        if (!AprsPacket.isValidAddressee(target)) {
-            tvRemoteWarning.setText("控制呼号格式无效：请填 BG4MXH 或 BG4MXH-7，"
-                    + "该遥毙消息不会工作。");
-            tvRemoteWarning.setVisibility(View.VISIBLE);
-            return;
+        if (pauseMessage == null) {
+            tvRemotePauseWarning.setVisibility(View.GONE);
+        } else {
+            tvRemotePauseWarning.setText(pauseMessage);
+            tvRemotePauseWarning.setVisibility(View.VISIBLE);
         }
-        if (pause.isEmpty() || !AprsPacket.isValidMessageText(pause)) {
-            tvRemoteWarning.setText("下线码无效：仅允许可打印 ASCII、最多 67 字符，"
-                    + "上线码/下线码不会工作。");
-            tvRemoteWarning.setVisibility(View.VISIBLE);
-            return;
+
+        String resumeMessage = null;
+        if (resume.isEmpty()) {
+            resumeMessage = "上线码为空，恢复不会工作。";
+        } else if (!AprsPacket.isValidMessageText(resume)) {
+            resumeMessage = "上线码无效：仅可打印 ASCII，最多 67 字符。";
+        } else {
+            java.util.List<String> notes = new java.util.ArrayList<>();
+            if (resume.length() < 6) {
+                notes.add("少于 6 位，码长太短，可能不安全");
+            }
+            if (resume.equalsIgnoreCase(pause)) {
+                notes.add("与下线码相同，恢复码不会生效");
+            }
+            if (!notes.isEmpty()) {
+                resumeMessage = android.text.TextUtils.join("；", notes);
+            }
         }
-        if (resume.isEmpty() || !AprsPacket.isValidMessageText(resume)) {
-            tvRemoteWarning.setText("上线码无效：仅允许可打印 ASCII、最多 67 字符，"
-                    + "上线码/下线码不会工作。");
-            tvRemoteWarning.setVisibility(View.VISIBLE);
-            return;
+        if (resumeMessage == null) {
+            tvRemoteResumeWarning.setVisibility(View.GONE);
+        } else {
+            tvRemoteResumeWarning.setText(resumeMessage);
+            tvRemoteResumeWarning.setVisibility(View.VISIBLE);
         }
-        if (pause.equalsIgnoreCase(resume)) {
-            tvRemoteWarning.setText("上线码和下线码相同：将优先按下线码处理（暂停），"
-                    + "建议改成两个不同的码。");
-            tvRemoteWarning.setVisibility(View.VISIBLE);
-            return;
-        }
-        if (pause.length() < 6 || resume.length() < 6) {
-            tvRemoteWarning.setText("上线码或下线码少于 6 位，码长太短，可能不安全；"
-                    + "建议至少 6 位。");
-            tvRemoteWarning.setVisibility(View.VISIBLE);
-            return;
-        }
-        tvRemoteWarning.setVisibility(View.GONE);
     }
 
     private void refreshRemoteState() {
@@ -4298,196 +4319,6 @@ public class MainActivity extends Activity
         }
     }
 
-    // Root is requested only through plain "su" (Magisk). Shizuku is
-    // deliberately not supported: the privileged features this app plans need
-    // a real root shell, which Shizuku cannot provide.
-    private RootHelper.State rootState = RootHelper.State.UNKNOWN;
-
-    /**
-     * Re-checks a grant remembered from a previous launch so the status-bar
-     * gesture keeps working without tapping the button again. A remembered
-     * grant means Magisk already allowed this app, so the probe does not pop
-     * a prompt.
-     */
-    private void maybeRestoreRootGrant() {
-        if (btnRoot == null || !Prefs.getBool(p, Prefs.ROOT_GRANTED, false)) {
-            return;
-        }
-        io.execute(() -> {
-            RootHelper.State state = RootHelper.check();
-            main.post(() -> applyRootState(state, false));
-        });
-    }
-
-    /**
-     * Starts the root-side status-bar tap watcher. Only runs with a live root
-     * grant, and only while the activity is resumed.
-     */
-    private void startStatusBarWatcher() {
-        if (rootState != RootHelper.State.GRANTED || currentPage == PAGE_SETTINGS) {
-            return;
-        }
-        if (statusBarWatcher == null) {
-            statusBarWatcher = new StatusBarTapWatcher(this, statusBarHeightPx(),
-                    getResources().getDisplayMetrics().heightPixels,
-                    this::scrollCurrentPageToTop);
-        }
-        statusBarWatcher.start();
-    }
-
-    private void stopStatusBarWatcher() {
-        if (statusBarWatcher != null) {
-            statusBarWatcher.stop();
-        }
-    }
-
-    private int statusBarHeightPx() {
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        if (id > 0) {
-            return getResources().getDimensionPixelSize(id);
-        }
-        return (int) (24 * getResources().getDisplayMetrics().density);
-    }
-
-    /** Tapping the status bar jumps the current page back to its top. */
-    private void scrollCurrentPageToTop() {
-        if (currentPage == PAGE_RECORDS) {
-            if (recordsController != null) {
-                recordsController.scrollToTop();
-            }
-            return;
-        }
-        int pageId;
-        switch (currentPage) {
-            case PAGE_TIMER:
-                pageId = R.id.page_timer;
-                break;
-            case PAGE_SEND:
-                pageId = R.id.page_send;
-                break;
-            case PAGE_SETTINGS:
-                pageId = R.id.page_settings;
-                break;
-            default:
-                pageId = R.id.page_home;
-                break;
-        }
-        ScrollView scroll = findScrollView(findViewById(pageId));
-        if (scroll != null) {
-            scroll.smoothScrollTo(0, 0);
-        }
-    }
-
-    private ScrollView findScrollView(View view) {
-        if (view instanceof ScrollView) {
-            return (ScrollView) view;
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                ScrollView found = findScrollView(group.getChildAt(i));
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Paints the whole button, not just the label: yellow when untouched,
-     * green once granted, red when denied, grey when the phone has no root.
-     * Text colour follows the background so it stays readable.
-     */
-    private void paintRootButton(RootHelper.State state) {
-        if (btnRoot == null) {
-            return;
-        }
-        if (state == RootHelper.State.GRANTED) {
-            // Match the other permission buttons exactly: the same light green
-            // background with a green label.
-            btnRoot.setBackgroundResource(R.drawable.bg_light_btn);
-            btnRoot.setBackgroundTintList(null);
-            btnRoot.setTextColor(getColor(R.color.green));
-            btnRoot.setAlpha(1f);
-            return;
-        }
-        int background;
-        int foreground;
-        switch (state) {
-            case DENIED:
-                background = getColor(R.color.red);
-                foreground = getColor(R.color.white);
-                break;
-            case NO_ROOT:
-                background = Color.parseColor("#D5D7DD");
-                foreground = Color.parseColor("#4B4F55");
-                break;
-            default:
-                background = getColor(R.color.amber);
-                foreground = getColor(R.color.white);
-                break;
-        }
-        btnRoot.setBackgroundResource(R.drawable.bg_primary_btn);
-        btnRoot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(background));
-        btnRoot.setTextColor(foreground);
-        btnRoot.setAlpha(1f);
-    }
-
-    /** Explains that the grant has to be given inside Magisk, and offers to open it. */
-    /**
-     * Asks Magisk for root. The first call pops the system prompt; a timeout
-     * means the phone has no usable root, and the button turns grey.
-     */
-    private void requestRootPermission() {
-        if (btnRoot == null) {
-            return;
-        }
-        btnRoot.setEnabled(false);
-        btnRoot.setText("正在请求 root…");
-        io.execute(() -> {
-            RootHelper.State state = RootHelper.check();
-            main.post(() -> applyRootState(state, true));
-        });
-    }
-
-    private void applyRootState(RootHelper.State state, boolean fromUserAction) {
-        if (btnRoot == null) {
-            return;
-        }
-        rootState = state;
-        paintRootButton(state);
-        switch (state) {
-            case GRANTED:
-                Prefs.putBool(p, Prefs.ROOT_GRANTED, true);
-                btnRoot.setText("root 权限（已授权）");
-                btnRoot.setEnabled(true);
-                btnRoot.setAlpha(1f);
-                startStatusBarWatcher();
-                break;
-            case DENIED:
-                stopStatusBarWatcher();
-                Prefs.putBool(p, Prefs.ROOT_GRANTED, false);
-                btnRoot.setText("root 权限已被拒绝");
-                // Still clickable: a click re-checks whether the user has
-                // granted it in Magisk meanwhile.
-                btnRoot.setEnabled(true);
-                btnRoot.setAlpha(1f);
-                break;
-            case NO_ROOT:
-            default:
-                stopStatusBarWatcher();
-                Prefs.putBool(p, Prefs.ROOT_GRANTED, false);
-                btnRoot.setText("本机无 root 权限");
-                btnRoot.setEnabled(true);
-                btnRoot.setAlpha(1f);
-                if (fromUserAction) {
-                    Toast.makeText(this, "本机无 root 权限", Toast.LENGTH_SHORT).show();
-                }
-                break;
-        }
-    }
-
     /** While denied, poll a few times so a manual grant is noticed. */
     private void requestStoragePermission() {
         if (RecordLogStore.canUseDocuments(this)) {
@@ -4826,7 +4657,6 @@ public class MainActivity extends Activity
             recordsController.onResume();
         }
         updateStorageUi();
-        startStatusBarWatcher();
         if (backgroundSettingsOpened) {
             backgroundSettingsOpened = false;
             int action = pendingAction;
@@ -4862,7 +4692,6 @@ public class MainActivity extends Activity
         }
         LocationHelper.stopLive();
         CompassHelper.stop();
-        stopStatusBarWatcher();
         saveHomeFields();
         saveTimerFields();
         settingsBinder.saveToPrefs();

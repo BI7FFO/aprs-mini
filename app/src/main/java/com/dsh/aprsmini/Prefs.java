@@ -126,7 +126,6 @@ public final class Prefs {
     public static final String ASKED_LOCATION = "asked_location";
     public static final String BG_ASKED = "bg_asked";
     public static final String STORAGE_ASKED = "storage_asked";
-    public static final String ROOT_GRANTED = "root_granted";
 
     public static final String DEF_SERVER = "rotate.aprs2.net";
     public static final String DEF_PORT = "14580";
