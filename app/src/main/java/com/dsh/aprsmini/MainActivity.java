@@ -87,6 +87,7 @@ public class MainActivity extends Activity
     private int pendingAction = PENDING_NONE;
     private boolean suppress;
     private boolean igateRestoring;
+    private static boolean processStarted;
     private boolean receiverRegistered;
     private boolean relocating;
     private boolean sending;
@@ -317,9 +318,16 @@ public class MainActivity extends Activity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        boolean coldStart = !processStarted;
+        processStarted = true;
         setContentView(R.layout.activity_main);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         p = Prefs.sp(this);
+        boolean wasIgateOnColdStart = coldStart && Prefs.igateEnabled(p);
+        if (wasIgateOnColdStart) {
+            p.edit().putBoolean(Prefs.IGATE_ENABLED, false)
+                    .putBoolean(Prefs.IGATE_PAUSED, false).apply();
+        }
         pendingMessages = new PendingMessageController(main, p, this);
         recordsController = new RecordsController(this, p, main, this);
         settingsBinder = new SettingsBinder(this, p, this);
@@ -337,6 +345,11 @@ public class MainActivity extends Activity
         setupSettingsListeners();
         refreshAllUi();
         showPage(PAGE_HOME);
+        if (wasIgateOnColdStart) {
+            restoreIgateSnapshot();
+            updateIgateUi();
+            refreshRemoteState();
+        }
         getWindow().getDecorView().postDelayed(this::maybeAskInitialLocation, 500L);
     }
 
@@ -1313,14 +1326,6 @@ public class MainActivity extends Activity
                 .putBoolean(Prefs.IGATE_SNAP_REDUCE, Prefs.reduce(p))
                 .putString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p))
                 .putString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p))
-                .putBoolean(Prefs.IGATE_SNAP_RF_TX, Prefs.igateRfTx(p))
-                .putString(Prefs.IGATE_SNAP_MAX_HOPS, Prefs.igateMaxHops(p))
-                .putString(Prefs.IGATE_SNAP_FILTER_KM, Prefs.igateFilterKm(p))
-                .putString(Prefs.IGATE_SNAP_GLOBAL_INTERVAL, Prefs.igateGlobalInterval(p))
-                .putBoolean(Prefs.IGATE_SNAP_WHITELIST, Prefs.igateWhitelist(p))
-                .putBoolean(Prefs.IGATE_SNAP_BLACKLIST, Prefs.igateBlacklist(p))
-                .putBoolean(Prefs.IGATE_SNAP_GATE_PATH, Prefs.igateGatePath(p))
-                .putBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO, Prefs.igateBeaconAudio(p))
                 .apply();
     }
 
@@ -1345,19 +1350,6 @@ public class MainActivity extends Activity
         boolean reduce = p.getBoolean(Prefs.IGATE_SNAP_REDUCE, Prefs.reduce(p));
         String skip = p.getString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p));
         String threshold = p.getString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p));
-        boolean rfTx = p.getBoolean(Prefs.IGATE_SNAP_RF_TX, Prefs.igateRfTx(p));
-        String maxHops = p.getString(Prefs.IGATE_SNAP_MAX_HOPS, Prefs.igateMaxHops(p));
-        String filterKm = p.getString(Prefs.IGATE_SNAP_FILTER_KM, Prefs.igateFilterKm(p));
-        String global = p.getString(Prefs.IGATE_SNAP_GLOBAL_INTERVAL,
-                Prefs.igateGlobalInterval(p));
-        boolean whitelist = p.getBoolean(Prefs.IGATE_SNAP_WHITELIST,
-                Prefs.igateWhitelist(p));
-        boolean blacklist = p.getBoolean(Prefs.IGATE_SNAP_BLACKLIST,
-                Prefs.igateBlacklist(p));
-        boolean gatePath = p.getBoolean(Prefs.IGATE_SNAP_GATE_PATH,
-                Prefs.igateGatePath(p));
-        boolean beaconAudio = p.getBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO,
-                Prefs.igateBeaconAudio(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1374,14 +1366,6 @@ public class MainActivity extends Activity
                     .putBoolean(Prefs.REDUCE, reduce)
                     .putString(Prefs.SKIP_COUNT, skip)
                     .putString(Prefs.THRESHOLD, threshold)
-                    .putBoolean(Prefs.IGATE_RF_TX, rfTx)
-                    .putString(Prefs.IGATE_MAX_HOPS, maxHops)
-                    .putString(Prefs.IGATE_FILTER_KM, filterKm)
-                    .putString(Prefs.IGATE_GLOBAL_INTERVAL, global)
-                    .putBoolean(Prefs.IGATE_WHITELIST, whitelist)
-                    .putBoolean(Prefs.IGATE_BLACKLIST, blacklist)
-                    .putBoolean(Prefs.IGATE_GATE_PATH, gatePath)
-                    .putBoolean(Prefs.IGATE_BEACON_AUDIO, beaconAudio)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)
