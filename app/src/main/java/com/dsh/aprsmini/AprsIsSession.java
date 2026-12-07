@@ -299,7 +299,8 @@ public final class AprsIsSession {
             if (!verified) {
                 throw new AprsException("登录超时，服务器未返回验证结果");
             }
-            if (Prefs.igateEnabled(p) && Prefs.igateRfTx(p)) {
+            if (Prefs.igateEnabled(p)
+                    && (Prefs.igateRfTx(p) || IgateRemoteControl.enabled(p))) {
                 // Ask for local-area messages so a bidirectional iGate can
                 // consider them for RF; the filter is not an RF transmit.
                 int km = 0;

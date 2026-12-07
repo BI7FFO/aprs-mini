@@ -87,7 +87,7 @@ final class IgateRfTransmitter {
             return;
         }
         SharedPreferences p = Prefs.sp(context);
-        if (!Prefs.igateEnabled(p) || !Prefs.igateRfTx(p)
+        if (!Prefs.igateEnabled(p) || Prefs.igatePaused(p) || !Prefs.igateRfTx(p)
                 || !Prefs.useNetwork(p) || !Prefs.useAudio(p)
                 || Prefs.callsign(p).trim().isEmpty()
                 || !LocationHelper.hasFine(context)) {

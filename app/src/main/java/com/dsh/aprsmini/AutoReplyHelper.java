@@ -43,6 +43,9 @@ final class AutoReplyHelper {
         if (!info.startsWith(":") || info.charAt(10) != ':') {
             return;
         }
+        if (IgateRemoteControl.isControlMessage(context, tnc2)) {
+            return;
+        }
         SharedPreferences p = Prefs.sp(context);
         String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));
         String from = AprsPacket.normalizeCallsign(header.source);

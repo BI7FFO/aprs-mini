@@ -60,6 +60,11 @@ public final class Prefs {
     public static final String IGATE_BLACKLIST = "igate_blacklist";
     public static final String IGATE_GATE_PATH = "igate_gate_path";
     public static final String IGATE_BEACON_AUDIO = "igate_beacon_audio";
+    public static final String REMOTE_TARGET = "remote_target";
+    public static final String REMOTE_PAUSE_CODE = "remote_pause_code";
+    public static final String REMOTE_RESUME_CODE = "remote_resume_code";
+    public static final String IGATE_PAUSED = "igate_paused";
+    public static final String REMOTE_ENABLED = "remote_enabled";
     public static final String IGATE_SNAPSHOT_VALID = "igate_snapshot_valid";
     public static final String IGATE_SNAP_SSID = "igate_snap_ssid";
     public static final String IGATE_SNAP_ICON = "igate_snap_icon";
@@ -83,6 +88,10 @@ public final class Prefs {
     public static final String IGATE_SNAP_BLACKLIST = "igate_snap_blacklist";
     public static final String IGATE_SNAP_GATE_PATH = "igate_snap_gate_path";
     public static final String IGATE_SNAP_BEACON_AUDIO = "igate_snap_beacon_audio";
+    public static final String IGATE_SNAP_REMOTE_TARGET = "igate_snap_remote_target";
+    public static final String IGATE_SNAP_REMOTE_PAUSE = "igate_snap_remote_pause";
+    public static final String IGATE_SNAP_REMOTE_RESUME = "igate_snap_remote_resume";
+    public static final String IGATE_SNAP_REMOTE_ENABLED = "igate_snap_remote_enabled";
     public static final String IGATE_COMMENT = "igate_comment";
     public static final String IGATE_LEGAL_CONFIRMED = "igate_legal_confirmed";
     public static final String BARO_ALT_OFFSET = "baro_alt_offset";
@@ -462,6 +471,26 @@ public final class Prefs {
 
     public static boolean igateBeaconAudio(SharedPreferences p) {
         return p.getBoolean(IGATE_BEACON_AUDIO, false);
+    }
+
+    public static String remoteTarget(SharedPreferences p) {
+        return p.getString(REMOTE_TARGET, "");
+    }
+
+    public static String remotePauseCode(SharedPreferences p) {
+        return p.getString(REMOTE_PAUSE_CODE, "");
+    }
+
+    public static String remoteResumeCode(SharedPreferences p) {
+        return p.getString(REMOTE_RESUME_CODE, "");
+    }
+
+    public static boolean igatePaused(SharedPreferences p) {
+        return p.getBoolean(IGATE_PAUSED, false);
+    }
+
+    public static boolean remoteEnabled(SharedPreferences p) {
+        return p.getBoolean(REMOTE_ENABLED, true);
     }
 
     public static int igateCooldownSeconds(SharedPreferences p) {

@@ -76,6 +76,7 @@ public class AudioReceiveService extends Service {
 
                 @Override
                 public void onPacket(String tnc2) {
+                    IgateRemoteControl.handleReceived(AudioReceiveService.this, tnc2, "音频");
                     IgateUploader.handleReceived(AudioReceiveService.this, tnc2);
                     SharedPreferences p = Prefs.sp(AudioReceiveService.this);
                     String own = AprsPacket.source(

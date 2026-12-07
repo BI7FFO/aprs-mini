@@ -33,6 +33,7 @@ final class IgateUploader {
 
     static boolean eligible(SharedPreferences p) {
         return Prefs.igateEnabled(p)
+                && !Prefs.igatePaused(p)
                 && Prefs.useNetwork(p)
                 && "10".equals(AprsPacket.normalizeSsid(Prefs.ssidText(p)))
                 && "/r".equals(Prefs.icon(p))

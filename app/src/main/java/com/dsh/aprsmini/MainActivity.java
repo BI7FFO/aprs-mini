@@ -137,6 +137,12 @@ public class MainActivity extends Activity
     private EditText etIgateMaxHops;
     private EditText etIgateFilterKm;
     private EditText etIgateGlobalInterval;
+    private EditText etRemoteTarget;
+    private EditText etRemotePause;
+    private EditText etRemoteResume;
+    private CheckBox cbRemoteEnabled;
+    private TextView tvRemoteState;
+    private TextView tvRemoteWarning;
     private CheckBox cbIgateWhitelist;
     private CheckBox cbIgateBlacklist;
     private CheckBox cbIgateGatePath;
@@ -442,6 +448,12 @@ public class MainActivity extends Activity
         etIgateMaxHops = findViewById(R.id.et_igate_max_hops);
         etIgateFilterKm = findViewById(R.id.et_igate_filter_km);
         etIgateGlobalInterval = findViewById(R.id.et_igate_global_interval);
+        etRemoteTarget = findViewById(R.id.et_remote_target);
+        etRemotePause = findViewById(R.id.et_remote_pause);
+        etRemoteResume = findViewById(R.id.et_remote_resume);
+        cbRemoteEnabled = findViewById(R.id.cb_remote_enabled);
+        tvRemoteState = findViewById(R.id.tv_remote_state);
+        tvRemoteWarning = findViewById(R.id.tv_remote_warning);
         cbIgateWhitelist = findViewById(R.id.cb_igate_whitelist);
         cbIgateBlacklist = findViewById(R.id.cb_igate_blacklist);
         cbIgateGatePath = findViewById(R.id.cb_igate_gate_path);
@@ -1311,6 +1323,10 @@ public class MainActivity extends Activity
                 .putBoolean(Prefs.IGATE_SNAP_BLACKLIST, Prefs.igateBlacklist(p))
                 .putBoolean(Prefs.IGATE_SNAP_GATE_PATH, Prefs.igateGatePath(p))
                 .putBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO, Prefs.igateBeaconAudio(p))
+                .putString(Prefs.IGATE_SNAP_REMOTE_TARGET, Prefs.remoteTarget(p))
+                .putString(Prefs.IGATE_SNAP_REMOTE_PAUSE, Prefs.remotePauseCode(p))
+                .putString(Prefs.IGATE_SNAP_REMOTE_RESUME, Prefs.remoteResumeCode(p))
+                .putBoolean(Prefs.IGATE_SNAP_REMOTE_ENABLED, Prefs.remoteEnabled(p))
                 .apply();
     }
 
@@ -1348,6 +1364,14 @@ public class MainActivity extends Activity
                 Prefs.igateGatePath(p));
         boolean beaconAudio = p.getBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO,
                 Prefs.igateBeaconAudio(p));
+        String remoteTarget = p.getString(Prefs.IGATE_SNAP_REMOTE_TARGET,
+                Prefs.remoteTarget(p));
+        String remotePause = p.getString(Prefs.IGATE_SNAP_REMOTE_PAUSE,
+                Prefs.remotePauseCode(p));
+        String remoteResume = p.getString(Prefs.IGATE_SNAP_REMOTE_RESUME,
+                Prefs.remoteResumeCode(p));
+        boolean remoteEnabled = p.getBoolean(Prefs.IGATE_SNAP_REMOTE_ENABLED,
+                Prefs.remoteEnabled(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1372,6 +1396,10 @@ public class MainActivity extends Activity
                     .putBoolean(Prefs.IGATE_BLACKLIST, blacklist)
                     .putBoolean(Prefs.IGATE_GATE_PATH, gatePath)
                     .putBoolean(Prefs.IGATE_BEACON_AUDIO, beaconAudio)
+                    .putString(Prefs.REMOTE_TARGET, remoteTarget)
+                    .putString(Prefs.REMOTE_PAUSE_CODE, remotePause)
+                    .putString(Prefs.REMOTE_RESUME_CODE, remoteResume)
+                    .putBoolean(Prefs.REMOTE_ENABLED, remoteEnabled)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)
@@ -1414,6 +1442,78 @@ public class MainActivity extends Activity
         startReceiversIfNeeded();
         AprsIsSession.get(this).reconnect();
         igateRestoring = false;
+    }
+
+    private void validateRemoteFields() {
+        updateRemoteWarning();
+        startReceiversIfNeeded();
+        if (igateActive()) {
+            AprsIsSession.get(this).reconnect();
+        }
+    }
+
+    private boolean remoteFieldsValid() {
+        String target = etRemoteTarget.getText().toString().trim();
+        String pause = etRemotePause.getText().toString().trim();
+        String resume = etRemoteResume.getText().toString().trim();
+        return !target.isEmpty() && AprsPacket.isValidAddressee(target)
+                && !pause.isEmpty() && AprsPacket.isValidMessageText(pause)
+                && !resume.isEmpty() && AprsPacket.isValidMessageText(resume)
+                && !pause.equalsIgnoreCase(resume);
+    }
+
+    private void updateRemoteWarning() {
+        if (tvRemoteWarning == null) {
+            return;
+        }
+        String target = etRemoteTarget.getText().toString().trim();
+        String pause = etRemotePause.getText().toString().trim();
+        String resume = etRemoteResume.getText().toString().trim();
+        if (!cbRemoteEnabled.isChecked()) {
+            tvRemoteWarning.setText("遥毙控制未启用，上线码/下线码不会工作。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (target.isEmpty()) {
+            tvRemoteWarning.setText("控制呼号为空：该遥毙消息无效，上线码/下线码不会工作。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (!AprsPacket.isValidAddressee(target)) {
+            tvRemoteWarning.setText("控制呼号格式无效：请填 BI7FFO 或 BI7FFO-7，"
+                    + "该遥毙消息不会工作。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (pause.isEmpty() || !AprsPacket.isValidMessageText(pause)) {
+            tvRemoteWarning.setText("下线码无效：仅允许可打印 ASCII、最多 67 字符，"
+                    + "上线码/下线码不会工作。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (resume.isEmpty() || !AprsPacket.isValidMessageText(resume)) {
+            tvRemoteWarning.setText("上线码无效：仅允许可打印 ASCII、最多 67 字符，"
+                    + "上线码/下线码不会工作。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (pause.equalsIgnoreCase(resume)) {
+            tvRemoteWarning.setText("上线码和下线码不能相同，该遥毙消息不会工作。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        tvRemoteWarning.setVisibility(View.GONE);
+    }
+
+    private void refreshRemoteState() {
+        if (tvRemoteState == null) {
+            return;
+        }
+        boolean paused = Prefs.igatePaused(p);
+        tvRemoteState.setText(paused ? "已暂停" : "正在运行");
+        tvRemoteState.setBackgroundResource(paused
+                ? R.drawable.bg_warn_btn : R.drawable.bg_primary_btn);
+        updateRemoteWarning();
     }
 
     private void forceIgateAutoPosition() {
@@ -1968,6 +2068,62 @@ public class MainActivity extends Activity
                 Prefs.putBool(p, Prefs.IGATE_BEACON_AUDIO, isChecked);
             }
         });
+        cbRemoteEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.REMOTE_ENABLED, isChecked);
+                updateRemoteWarning();
+                startReceiversIfNeeded();
+                AprsIsSession.get(this).reconnect();
+            }
+        });
+        etRemoteTarget.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.REMOTE_TARGET,
+                            s.toString().trim().toUpperCase(Locale.US));
+                    updateRemoteWarning();
+                }
+            }
+        });
+        etRemoteTarget.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                validateRemoteFields();
+            }
+        });
+        etRemotePause.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.REMOTE_PAUSE_CODE, s.toString().trim());
+                    updateRemoteWarning();
+                }
+            }
+        });
+        etRemotePause.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                validateRemoteFields();
+            }
+        });
+        etRemoteResume.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.REMOTE_RESUME_CODE, s.toString().trim());
+                    updateRemoteWarning();
+                }
+            }
+        });
+        etRemoteResume.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress) {
+                validateRemoteFields();
+            }
+        });
+        tvRemoteState.setOnClickListener(v -> {
+            IgateRemoteControl.toggleManually(this);
+            refreshRemoteState();
+        });
+        refreshRemoteState();
         tvIgateListsFolder.setOnClickListener(v -> IgateLists.openFolder(this));
         IgateLists.ensureFiles(this);
         tvGpl.setOnClickListener(v -> showGplDialog());
@@ -2134,7 +2290,7 @@ public class MainActivity extends Activity
         boolean igateRfTx = igateOn && Prefs.igateRfTx(p);
         boolean networkWanted = cbUseNetwork.isChecked()
                 && !Prefs.callsign(p).trim().isEmpty()
-                && (!igateOn || igateRfTx);
+                && (!igateOn || igateRfTx || IgateRemoteControl.enabled(p));
         if (!networkWanted) {
             if (networkReceiver != null) {
                 stopNetworkReceiver();

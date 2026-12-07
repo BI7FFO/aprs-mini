@@ -70,6 +70,7 @@ public final class NetworkReceiver {
     }
 
     private void handleLine(String line) {
+        IgateRemoteControl.handleReceived(context, line, "网络");
         IgateRfTransmitter.handleIsLine(context, line);
         SharedPreferences p = Prefs.sp(context);
         String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));

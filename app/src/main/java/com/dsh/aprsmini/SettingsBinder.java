@@ -94,6 +94,10 @@ final class SettingsBinder {
     private CheckBox cbIgateBlacklist;
     private CheckBox cbIgateGatePath;
     private CheckBox cbIgateBeaconAudio;
+    private EditText etRemoteTarget;
+    private EditText etRemotePause;
+    private EditText etRemoteResume;
+    private CheckBox cbRemoteEnabled;
     private CheckBox cbMessageDelay;
     private EditText etMessageDelaySeconds;
     private CheckBox cbSendAck;
@@ -141,6 +145,10 @@ final class SettingsBinder {
         cbIgateBlacklist = activity.findViewById(R.id.cb_igate_blacklist);
         cbIgateGatePath = activity.findViewById(R.id.cb_igate_gate_path);
         cbIgateBeaconAudio = activity.findViewById(R.id.cb_igate_beacon_audio);
+        etRemoteTarget = activity.findViewById(R.id.et_remote_target);
+        etRemotePause = activity.findViewById(R.id.et_remote_pause);
+        etRemoteResume = activity.findViewById(R.id.et_remote_resume);
+        cbRemoteEnabled = activity.findViewById(R.id.cb_remote_enabled);
         cbMessageDelay = activity.findViewById(R.id.cb_message_delay);
         etMessageDelaySeconds = activity.findViewById(R.id.et_message_delay_seconds);
         cbSendAck = activity.findViewById(R.id.cb_send_ack);
@@ -516,6 +524,10 @@ final class SettingsBinder {
         cbIgateBlacklist.setChecked(Prefs.igateBlacklist(p));
         cbIgateGatePath.setChecked(Prefs.igateGatePath(p));
         cbIgateBeaconAudio.setChecked(Prefs.igateBeaconAudio(p));
+        etRemoteTarget.setText(Prefs.remoteTarget(p));
+        etRemotePause.setText(Prefs.remotePauseCode(p));
+        etRemoteResume.setText(Prefs.remoteResumeCode(p));
+        cbRemoteEnabled.setChecked(Prefs.remoteEnabled(p));
         if (cbIgateWhitelist.isChecked() && cbIgateBlacklist.isChecked()) {
             cbIgateBlacklist.setChecked(false);
         }
@@ -565,6 +577,11 @@ final class SettingsBinder {
         Prefs.putBool(p, Prefs.IGATE_BLACKLIST, cbIgateBlacklist.isChecked());
         Prefs.putBool(p, Prefs.IGATE_GATE_PATH, cbIgateGatePath.isChecked());
         Prefs.putBool(p, Prefs.IGATE_BEACON_AUDIO, cbIgateBeaconAudio.isChecked());
+        Prefs.put(p, Prefs.REMOTE_TARGET,
+                etRemoteTarget.getText().toString().trim().toUpperCase(Locale.US));
+        Prefs.put(p, Prefs.REMOTE_PAUSE_CODE, etRemotePause.getText().toString().trim());
+        Prefs.put(p, Prefs.REMOTE_RESUME_CODE, etRemoteResume.getText().toString().trim());
+        Prefs.putBool(p, Prefs.REMOTE_ENABLED, cbRemoteEnabled.isChecked());
         Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
         Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
                 String.valueOf(currentAutoReplyDelaySeconds()));
