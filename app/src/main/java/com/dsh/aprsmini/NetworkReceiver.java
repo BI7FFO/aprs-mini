@@ -71,11 +71,17 @@ public final class NetworkReceiver {
 
     private void handleLine(String line) {
         if (IgateRemoteControl.isControlMessage(context, line)) {
-            // Never echo, record, or execute a remote-control secret from
-            // the public APRS-IS feed.  Control is RF-only.
+            // Network control is never executed, acknowledged, or forwarded to
+            // RF.  Keep a local-only record; it still must never be uploaded.
+            recordNetworkPacket(line);
             return;
         }
         IgateRfTransmitter.handleIsLine(context, line);
+        recordNetworkPacket(line);
+        AutoReplyHelper.handleReceived(context, line, "网络");
+    }
+
+    private void recordNetworkPacket(String line) {
         SharedPreferences p = Prefs.sp(context);
         String own = AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p));
         RecordEntry entry = AprsRecordParser.parse(line, "网络", own, true);
@@ -86,6 +92,5 @@ public final class NetworkReceiver {
         if (listener != null) {
             listener.onRecord(entry);
         }
-        AutoReplyHelper.handleReceived(context, line, "网络");
     }
 }

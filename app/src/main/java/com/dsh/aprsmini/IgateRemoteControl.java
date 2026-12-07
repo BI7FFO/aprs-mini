@@ -4,9 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
-import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -17,8 +15,6 @@ final class IgateRemoteControl {
     static final String ACTION_STATE = "com.dsh.aprsmini.REMOTE_STATE";
     private static final long ACK_DELAY_MS = 500L;
     private static final long REPLY_DELAY_MS = 500L;
-    private static final long DEDUPE_MS = 60000L;
-    private static final Map<String, Long> SEEN = new LinkedHashMap<>();
     private static final ScheduledExecutorService EXECUTOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "aprs-igate-remote");
@@ -48,46 +44,28 @@ final class IgateRemoteControl {
         if (c == null || context == null) {
             return false;
         }
-        boolean network = "网络".equals(transport);
-        boolean audio = "音频".equals(transport);
-        if (!audio) {
+        if (!"音频".equals(transport)) {
             // Control codes are deliberately RF-only.  Accepting them over
             // APRS-IS would publish/execute a secret in a public network feed.
             return false;
         }
 
-        String dedupeKey = transport + "|" + c.from + "|"
-                + (c.messageId.isEmpty() ? c.text : c.messageId);
-        long now = System.currentTimeMillis();
-        boolean duplicate;
-        synchronized (SEEN) {
-            SEEN.entrySet().removeIf(e -> now - e.getValue() > DEDUPE_MS);
-            duplicate = SEEN.containsKey(dedupeKey);
-            if (!duplicate) {
-                SEEN.put(dedupeKey, now);
-            }
-        }
-
-        if (duplicate) {
-            // APRS retries still need an ACK, but must not toggle twice.
-            if (!c.messageId.isEmpty()) {
-                EXECUTOR.schedule(() -> MessageSender.sendAck(
-                        context, c.from, c.messageId, network, audio),
-                        ACK_DELAY_MS, TimeUnit.MILLISECONDS);
-            }
-            return true;
-        }
-
+        // Every valid control message gets an ACK and the same on/off reply,
+        // including retries and the case where the requested state is already
+        // active.  Only the state change itself is conditional.
         EXECUTOR.schedule(() -> {
             if (!c.messageId.isEmpty()) {
-                MessageSender.sendAck(context, c.from, c.messageId, network, audio);
+                MessageSender.sendAck(context, c.from, c.messageId, false, true);
             }
-            EXECUTOR.schedule(() -> {
-                MessageSender.sendAutoReply(context, c.from, c.text, network, audio);
+            boolean changed = Prefs.igatePaused(Prefs.sp(context)) != c.pause;
+            if (changed) {
                 Prefs.putBool(Prefs.sp(context), Prefs.IGATE_PAUSED, c.pause);
                 context.sendBroadcast(new Intent(ACTION_STATE)
                         .setPackage(context.getPackageName()));
-            }, REPLY_DELAY_MS, TimeUnit.MILLISECONDS);
+            }
+            EXECUTOR.schedule(() -> MessageSender.sendAutoReply(
+                    context, c.from, c.pause ? "off" : "on", false, true),
+                    REPLY_DELAY_MS, TimeUnit.MILLISECONDS);
         }, ACK_DELAY_MS, TimeUnit.MILLISECONDS);
         return true;
     }
