@@ -2160,7 +2160,7 @@
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="启用后会修改并锁定：SSID→10、图标→/r 信号塔、关闭位置模糊、开启网络和音频、自动位置、自动定时信标；呼号也会锁定。定时降频关闭，iGate 信标使用独立间隔（启用后可修改）。启用前会保存当前设置快照，关闭 iGate 时恢复。iGate 自动信标不带速度和方向。建议在电台上开启繁忙禁发（BCLO），避免信道忙时发射。" />
+                        android:text="启用后会修改并锁定：SSID→10、图标→/r 信号塔、关闭位置模糊、开启网络和音频、自动位置、自动定时信标；呼号也会锁定。定时降频关闭，iGate 信标使用独立间隔（启用后可修改）。启用前保存主设置快照，关闭 iGate 时恢复；RF 转发、过滤、限速、名单、GATEPATH、信标音频、遥毙等 iGate 专属参数不参与快照，独立保存。冷启动时 iGate 强制关闭，需手动重新开启。iGate 自动信标不带速度和方向。建议在电台上开启繁忙禁发（BCLO），避免信道忙时发射。" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
