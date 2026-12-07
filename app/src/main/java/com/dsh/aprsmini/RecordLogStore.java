@@ -33,7 +33,9 @@ import java.util.Locale;
  */
 public final class RecordLogStore {
 
-    private static final String DIR_NAME = "aprs-mini_log";
+    private static final String ROOT_DIR = "aprs-mini";
+    private static final String LOG_DIR = "log";
+    private static final String LEGACY_DIR = "aprs-mini_log";
     private static final String SUFFIX = ".log";
     private static final Object LOCK = new Object();
 
@@ -53,7 +55,7 @@ public final class RecordLogStore {
     }
 
     /**
-     * Root of the log tree: {@code /sdcard/Documents/aprs-mini_log} when the
+     * Root of the log tree: {@code /sdcard/Documents/aprs-mini/log} when the
      * all-files permission is granted, otherwise the app-private external
      * directory so recording keeps working before the grant.
      */
@@ -62,13 +64,13 @@ public final class RecordLogStore {
         if (canUseDocuments(app)) {
             File documents = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOCUMENTS);
-            return new File(documents, DIR_NAME);
+            return new File(new File(documents, ROOT_DIR), LOG_DIR);
         }
         File base = app.getExternalFilesDir(null);
         if (base == null) {
             base = app.getFilesDir();
         }
-        return new File(base, DIR_NAME);
+        return new File(new File(base, ROOT_DIR), LOG_DIR);
     }
 
     /** Moves records written before the permission was granted. */
@@ -77,17 +79,25 @@ public final class RecordLogStore {
         if (!canUseDocuments(app)) {
             return;
         }
+        File target = root(app);
+        if (target.exists()) {
+            return;
+        }
+        File documents = Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOCUMENTS);
+        File legacyPublic = new File(documents, LEGACY_DIR);
+        if (legacyPublic.isDirectory()) {
+            copyTree(legacyPublic, target);
+        }
         File base = app.getExternalFilesDir(null);
         if (base == null) {
-            return;
+            base = app.getFilesDir();
         }
-        File old = new File(base, DIR_NAME);
-        File target = root(app);
-        if (!old.isDirectory() || old.equals(target)) {
-            return;
+        File legacyPrivate = new File(base, LEGACY_DIR);
+        if (legacyPrivate.isDirectory() && !legacyPrivate.equals(target)) {
+            copyTree(legacyPrivate, target);
+            deleteRecursively(legacyPrivate);
         }
-        copyTree(old, target);
-        deleteRecursively(old);
     }
 
     private static void copyTree(File from, File to) {

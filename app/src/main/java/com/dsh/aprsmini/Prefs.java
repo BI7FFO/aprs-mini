@@ -59,6 +59,7 @@ public final class Prefs {
     public static final String IGATE_WHITELIST = "igate_whitelist";
     public static final String IGATE_BLACKLIST = "igate_blacklist";
     public static final String IGATE_GATE_PATH = "igate_gate_path";
+    public static final String IGATE_BEACON_AUDIO = "igate_beacon_audio";
     public static final String IGATE_SNAPSHOT_VALID = "igate_snapshot_valid";
     public static final String IGATE_SNAP_SSID = "igate_snap_ssid";
     public static final String IGATE_SNAP_ICON = "igate_snap_icon";
@@ -81,6 +82,7 @@ public final class Prefs {
     public static final String IGATE_SNAP_WHITELIST = "igate_snap_whitelist";
     public static final String IGATE_SNAP_BLACKLIST = "igate_snap_blacklist";
     public static final String IGATE_SNAP_GATE_PATH = "igate_snap_gate_path";
+    public static final String IGATE_SNAP_BEACON_AUDIO = "igate_snap_beacon_audio";
     public static final String IGATE_COMMENT = "igate_comment";
     public static final String IGATE_LEGAL_CONFIRMED = "igate_legal_confirmed";
     public static final String BARO_ALT_OFFSET = "baro_alt_offset";
@@ -456,6 +458,10 @@ public final class Prefs {
 
     public static boolean igateGatePath(SharedPreferences p) {
         return p.getBoolean(IGATE_GATE_PATH, false);
+    }
+
+    public static boolean igateBeaconAudio(SharedPreferences p) {
+        return p.getBoolean(IGATE_BEACON_AUDIO, false);
     }
 
     public static int igateCooldownSeconds(SharedPreferences p) {

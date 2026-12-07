@@ -164,7 +164,7 @@ final class RecordsController {
             tvRecordsDirHint.setText(canWrite
                     ? "记录目录：" + path + "（按年/月/日分文件，每行一条 JSON）"
                     : "记录暂存在应用目录：" + path
-                    + "。授权“所有文件访问”后会改写到 Documents/aprs-mini_log。");
+                    + "。授权“所有文件访问”后会改写到 Documents/aprs-mini/log。");
         }
         btnOpenRecordsDir.setText(canWrite ? "打开记录文件夹" : "授权写入 Documents");
         btnOpenRecordsDir.setOnClickListener(v -> {
@@ -207,52 +207,7 @@ final class RecordsController {
 
     /** Opens the per-day log folder in a file manager, or shows its path. */
     private void openRecordsFolder() {
-        File root = RecordStore.rootDir(activity);
-        String absolute = root.getAbsolutePath();
-        Uri uri = folderUri(absolute);
-        if (uri != null) {
-            // Package visibility (Android 11+) can hide the file manager from an
-            // implicit VIEW intent, so try the known ones explicitly first.
-            String[] managers = {
-                    "com.google.android.documentsui",
-                    "com.android.documentsui",
-                    "com.coloros.filemanager",
-                    "com.android.filemanager"
-            };
-            for (String manager : managers) {
-                Intent explicit = new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(uri, "vnd.android.document/directory")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .setPackage(manager);
-                try {
-                    activity.startActivity(explicit);
-                    return;
-                } catch (Exception ignored) {
-                }
-            }
-            try {
-                activity.startActivity(new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(uri, "vnd.android.document/directory")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                return;
-            } catch (Exception ignored) {
-            }
-        }
-        new AlertDialog.Builder(activity)
-                .setTitle("记录目录")
-                .setMessage(absolute)
-                .setPositiveButton("复制路径", (d, w) -> {
-                    android.content.ClipboardManager cm =
-                            (android.content.ClipboardManager) activity.getSystemService(
-                                    android.content.Context.CLIPBOARD_SERVICE);
-                    if (cm != null) {
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText(
-                                "records", absolute));
-                        Toast.makeText(activity, "路径已复制", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("关闭", null)
-                .show();
+        FolderOpener.open(activity, RecordStore.rootDir(activity), "记录目录");
     }
 
     /** Turns /storage/emulated/0/... into an external-storage document URI. */

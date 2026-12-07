@@ -1,5 +1,6 @@
 package com.dsh.aprsmini;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -79,24 +80,9 @@ final class IgateLists {
         return true;
     }
 
-    static void openFolder(Context context) {
-        ensureFiles(context);
-        File dir = dir(context);
-        if (RecordLogStore.canUseDocuments(context)) {
-            Uri uri = DocumentsContract.buildDocumentUri(
-                    "com.android.externalstorage.documents",
-                    "primary:Documents/" + ROOT + "/" + DIR);
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, "vnd.android.document/directory");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            try {
-                context.startActivity(intent);
-                return;
-            } catch (Exception ignored) {
-            }
-        }
-        Toast.makeText(context, "名单目录：" + dir.getAbsolutePath(),
-                Toast.LENGTH_LONG).show();
+    static void openFolder(Activity activity) {
+        ensureFiles(activity);
+        FolderOpener.open(activity, dir(activity), "黑白名单");
     }
 
     private static Set<String> read(Context context, String name) {

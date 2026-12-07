@@ -160,6 +160,9 @@ public final class BeaconSender {
             c.sendMotion = Prefs.sendMotion(p) && !Prefs.igateBeaconMode(p);
             c.useNetwork = Prefs.useNetwork(p);
             c.useAudio = Prefs.useAudio(p);
+            if (Prefs.igateEnabled(p) && !Prefs.igateBeaconAudio(p)) {
+                c.useAudio = false;
+            }
             if (!AprsPacket.isAudioCompatibleSsid(c.ssid)) {
                 c.useAudio = false;
                 c.useNetwork = true;

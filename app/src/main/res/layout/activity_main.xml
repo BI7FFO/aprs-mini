@@ -1963,7 +1963,7 @@
                         android:minHeight="44dp"
                         android:paddingStart="0dp"
                         android:paddingEnd="0dp"
-                        android:text="不解析收信人非本机的短信"
+                        android:text="仅解析收信人为本机的短信"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 
@@ -2312,6 +2312,26 @@
                         android:text="关闭后只做 RF→APRS-IS 上传，不向射频发射。开启后仅按 APRS-IS 规范转发发给本地已听到电台的消息，并使用第三方封装。" />
 
                     <CheckBox
+                        android:id="@+id/cb_igate_beacon_audio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:buttonTint="@color/green"
+                        android:checked="false"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="本台信标也通过音频发射（推荐关闭）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="关闭时本台信标只通过 APRS-IS 网络上传；开启后才额外经音频发射。不会影响 APRS-IS→RF 消息转发。" />
+
+                    <CheckBox
                         android:id="@+id/cb_igate_gate_path"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -2321,7 +2341,7 @@
                         android:minHeight="44dp"
                         android:paddingStart="0dp"
                         android:paddingEnd="0dp"
-                        android:text="启用 RF 转发路径 GATEPATH=WIDE1-1（推荐不开）"
+                        android:text="启用 RF 转发路径 GATEPATH=WIDE1-1（推荐关闭）"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 

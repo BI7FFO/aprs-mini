@@ -140,6 +140,7 @@ public class MainActivity extends Activity
     private CheckBox cbIgateWhitelist;
     private CheckBox cbIgateBlacklist;
     private CheckBox cbIgateGatePath;
+    private CheckBox cbIgateBeaconAudio;
     private TextView tvIgateListsFolder;
     private TextView tvIgateStatus;
     private TextView tvIgateLegalNotice;
@@ -444,6 +445,7 @@ public class MainActivity extends Activity
         cbIgateWhitelist = findViewById(R.id.cb_igate_whitelist);
         cbIgateBlacklist = findViewById(R.id.cb_igate_blacklist);
         cbIgateGatePath = findViewById(R.id.cb_igate_gate_path);
+        cbIgateBeaconAudio = findViewById(R.id.cb_igate_beacon_audio);
         tvIgateListsFolder = findViewById(R.id.tv_igate_lists_folder);
         tvIgateStatus = findViewById(R.id.tv_igate_status);
         tvIgateLegalNotice = findViewById(R.id.tv_igate_legal_notice);
@@ -1308,6 +1310,7 @@ public class MainActivity extends Activity
                 .putBoolean(Prefs.IGATE_SNAP_WHITELIST, Prefs.igateWhitelist(p))
                 .putBoolean(Prefs.IGATE_SNAP_BLACKLIST, Prefs.igateBlacklist(p))
                 .putBoolean(Prefs.IGATE_SNAP_GATE_PATH, Prefs.igateGatePath(p))
+                .putBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO, Prefs.igateBeaconAudio(p))
                 .apply();
     }
 
@@ -1343,6 +1346,8 @@ public class MainActivity extends Activity
                 Prefs.igateBlacklist(p));
         boolean gatePath = p.getBoolean(Prefs.IGATE_SNAP_GATE_PATH,
                 Prefs.igateGatePath(p));
+        boolean beaconAudio = p.getBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO,
+                Prefs.igateBeaconAudio(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1366,6 +1371,7 @@ public class MainActivity extends Activity
                     .putBoolean(Prefs.IGATE_WHITELIST, whitelist)
                     .putBoolean(Prefs.IGATE_BLACKLIST, blacklist)
                     .putBoolean(Prefs.IGATE_GATE_PATH, gatePath)
+                    .putBoolean(Prefs.IGATE_BEACON_AUDIO, beaconAudio)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)
@@ -1955,6 +1961,11 @@ public class MainActivity extends Activity
         cbIgateGatePath.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!suppress) {
                 Prefs.putBool(p, Prefs.IGATE_GATE_PATH, isChecked);
+            }
+        });
+        cbIgateBeaconAudio.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.IGATE_BEACON_AUDIO, isChecked);
             }
         });
         tvIgateListsFolder.setOnClickListener(v -> IgateLists.openFolder(this));
@@ -4356,8 +4367,8 @@ public class MainActivity extends Activity
         Prefs.putBool(p, Prefs.STORAGE_ASKED, true);
         new AlertDialog.Builder(this)
                 .setTitle("存储权限")
-                .setMessage("记录会按 年/月/日 写入 Documents/aprs-mini_log"
-                        + "（例如 Documents/aprs-mini_log/2026/12/07.log）。"
+                .setMessage("记录会按 年/月/日 写入 Documents/aprs-mini/log"
+                        + "（例如 Documents/aprs-mini/log/2026/12/07.log）。"
                         + "写入系统 Documents 目录需要授予“所有文件访问”权限；"
                         + "不授权时记录暂存在应用自己的目录，功能不受影响。")
                 .setPositiveButton("去授权", (d, w) -> requestStoragePermission())

@@ -171,7 +171,7 @@ NMEA MSL → GPS 高度 → 气压计补高 → Open-Meteo 在线高程
 记录不再只存在 SharedPreferences，改为**按天文件**：
 
 ```text
-Documents/aprs-mini_log/2026/12/07.log
+Documents/aprs-mini/log/2026/12/07.log
 ```
 
 - 每行一条 JSON。
@@ -257,7 +257,7 @@ iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启“允许 APRS
 
 - 自动保存当前设置快照
 - 自动设置 SSID=10、图标 `/r` 信号塔、关闭位置模糊
-- 自动开启网络和音频使用方式
+- 自动开启网络；音频用于接收和 APRS-IS→RF 短消息，本台信标音频默认关闭
 - 强制自动位置，并把主页坐标切回自动
 - 锁定呼号、SSID、图标、网络/音频使用方式、自动位置和定时开关
 - 自动开启音频解析并锁定，不能关闭
@@ -266,6 +266,7 @@ iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启“允许 APRS
 - iGate 开启后使用独立“iGate 信标间隔”，可修改且不降频
 - 本机自动信标不带速度和方向
 - 使用独立的“iGate 附加信息”作为信标注释
+- 本台信标音频发送默认关闭、推荐关闭；需要时才额外走音频
 - “允许 APRS-IS 消息转发到 RF（推荐开启）”默认开启，可随时关闭
 - 关闭 iGate 时恢复启用前保存的设置快照
 
@@ -292,7 +293,7 @@ IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据
 ### iGate 过滤与名单
 
 - 本地台站最大跳数：留空不排除；推荐 `0`，只有直接听到（0 跳）的台站才算本地，1 跳及以上不转发。
-- GATEPATH：默认关闭；关闭时外层 RF 路径为空（只发本地直频），开启时使用 `WIDE1-1`。它只影响 iGate 自己发出的 RF 短信息，不会让 iGate 变成中继台；默认推荐不开。
+- GATEPATH：默认关闭；关闭时外层 RF 路径为空（只发本地直频），开启时使用 `WIDE1-1`。它只影响 iGate 自己发出的 RF 短信息，不会让 iGate 变成中继台；默认推荐关闭。
 - APRS-IS 过滤范围：默认 `50 km`，登录时发送 `filter m/50`；留空不添加 filter。
 - 全局最小发射间隔：留空不限速；对 APRS-IS→RF 消息生效。
 - 黑白名单位于 `Documents/aprs-mini/黑白名单/`：
