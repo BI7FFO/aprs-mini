@@ -35,9 +35,7 @@ final class IgateRemoteControl {
                 && AprsPacket.isValidAddressee(Prefs.remoteTarget(p))
                 && !Prefs.remoteTarget(p).trim().isEmpty()
                 && !Prefs.remotePauseCode(p).trim().isEmpty()
-                && !Prefs.remoteResumeCode(p).trim().isEmpty()
-                && !Prefs.remotePauseCode(p).trim()
-                .equalsIgnoreCase(Prefs.remoteResumeCode(p).trim());
+                && !Prefs.remoteResumeCode(p).trim().isEmpty();
     }
 
     static boolean isControlMessage(Context context, String tnc2) {
@@ -152,8 +150,7 @@ final class IgateRemoteControl {
         String pause = Prefs.remotePauseCode(p).trim();
         String resume = Prefs.remoteResumeCode(p).trim();
         if (!AprsPacket.isValidMessageText(pause)
-                || !AprsPacket.isValidMessageText(resume)
-                || pause.equalsIgnoreCase(resume)) {
+                || !AprsPacket.isValidMessageText(resume)) {
             return null;
         }
         boolean pauseAction;

@@ -1458,8 +1458,7 @@ public class MainActivity extends Activity
         String resume = etRemoteResume.getText().toString().trim();
         return !target.isEmpty() && AprsPacket.isValidAddressee(target)
                 && !pause.isEmpty() && AprsPacket.isValidMessageText(pause)
-                && !resume.isEmpty() && AprsPacket.isValidMessageText(resume)
-                && !pause.equalsIgnoreCase(resume);
+                && !resume.isEmpty() && AprsPacket.isValidMessageText(resume);
     }
 
     private void updateRemoteWarning() {
@@ -1498,7 +1497,14 @@ public class MainActivity extends Activity
             return;
         }
         if (pause.equalsIgnoreCase(resume)) {
-            tvRemoteWarning.setText("上线码和下线码不能相同，该遥毙消息不会工作。");
+            tvRemoteWarning.setText("上线码和下线码相同：将优先按下线码处理（暂停），"
+                    + "建议改成两个不同的码。");
+            tvRemoteWarning.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (pause.length() < 6 || resume.length() < 6) {
+            tvRemoteWarning.setText("上线码或下线码少于 6 位，码长太短，可能不安全；"
+                    + "建议至少 6 位。");
             tvRemoteWarning.setVisibility(View.VISIBLE);
             return;
         }
