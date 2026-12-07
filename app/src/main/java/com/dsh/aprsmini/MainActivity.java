@@ -1321,10 +1321,6 @@ public class MainActivity extends Activity
                 .putBoolean(Prefs.IGATE_SNAP_BLACKLIST, Prefs.igateBlacklist(p))
                 .putBoolean(Prefs.IGATE_SNAP_GATE_PATH, Prefs.igateGatePath(p))
                 .putBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO, Prefs.igateBeaconAudio(p))
-                .putString(Prefs.IGATE_SNAP_REMOTE_TARGET, Prefs.remoteTarget(p))
-                .putString(Prefs.IGATE_SNAP_REMOTE_PAUSE, Prefs.remotePauseCode(p))
-                .putString(Prefs.IGATE_SNAP_REMOTE_RESUME, Prefs.remoteResumeCode(p))
-                .putBoolean(Prefs.IGATE_SNAP_REMOTE_ENABLED, Prefs.remoteEnabled(p))
                 .apply();
     }
 
@@ -1362,14 +1358,6 @@ public class MainActivity extends Activity
                 Prefs.igateGatePath(p));
         boolean beaconAudio = p.getBoolean(Prefs.IGATE_SNAP_BEACON_AUDIO,
                 Prefs.igateBeaconAudio(p));
-        String remoteTarget = p.getString(Prefs.IGATE_SNAP_REMOTE_TARGET,
-                Prefs.remoteTarget(p));
-        String remotePause = p.getString(Prefs.IGATE_SNAP_REMOTE_PAUSE,
-                Prefs.remotePauseCode(p));
-        String remoteResume = p.getString(Prefs.IGATE_SNAP_REMOTE_RESUME,
-                Prefs.remoteResumeCode(p));
-        boolean remoteEnabled = p.getBoolean(Prefs.IGATE_SNAP_REMOTE_ENABLED,
-                Prefs.remoteEnabled(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1394,10 +1382,6 @@ public class MainActivity extends Activity
                     .putBoolean(Prefs.IGATE_BLACKLIST, blacklist)
                     .putBoolean(Prefs.IGATE_GATE_PATH, gatePath)
                     .putBoolean(Prefs.IGATE_BEACON_AUDIO, beaconAudio)
-                    .putString(Prefs.REMOTE_TARGET, remoteTarget)
-                    .putString(Prefs.REMOTE_PAUSE_CODE, remotePause)
-                    .putString(Prefs.REMOTE_RESUME_CODE, remoteResume)
-                    .putBoolean(Prefs.REMOTE_ENABLED, remoteEnabled)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)

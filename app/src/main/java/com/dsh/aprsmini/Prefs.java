@@ -88,10 +88,6 @@ public final class Prefs {
     public static final String IGATE_SNAP_BLACKLIST = "igate_snap_blacklist";
     public static final String IGATE_SNAP_GATE_PATH = "igate_snap_gate_path";
     public static final String IGATE_SNAP_BEACON_AUDIO = "igate_snap_beacon_audio";
-    public static final String IGATE_SNAP_REMOTE_TARGET = "igate_snap_remote_target";
-    public static final String IGATE_SNAP_REMOTE_PAUSE = "igate_snap_remote_pause";
-    public static final String IGATE_SNAP_REMOTE_RESUME = "igate_snap_remote_resume";
-    public static final String IGATE_SNAP_REMOTE_ENABLED = "igate_snap_remote_enabled";
     public static final String IGATE_COMMENT = "igate_comment";
     public static final String IGATE_LEGAL_CONFIRMED = "igate_legal_confirmed";
     public static final String BARO_ALT_OFFSET = "baro_alt_offset";
