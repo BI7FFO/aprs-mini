@@ -3,9 +3,14 @@ package com.dsh.aprsmini;
 import android.content.Context;
 import android.util.Log;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +39,7 @@ final class StatusBarTapWatcher {
     private static final long TAP_MAX_MS = 400L;
     private static final int TAP_MAX_SLOP_PX = 48;
     private static final Pattern AXIS_MAX = Pattern.compile("max\\s+(-?\\d+)");
+    private static final Pattern DEVICE_PATH = Pattern.compile("(/dev/input/event\\d+)");
 
     private final Context context;
     private final Listener listener;
@@ -42,6 +48,7 @@ final class StatusBarTapWatcher {
     private final int screenHeightPx;
     private int rawMaxX;
     private int rawMaxY;
+    private String touchDevicePath;
 
     private volatile boolean running;
     private Process process;
@@ -90,7 +97,9 @@ final class StatusBarTapWatcher {
     /** A killed app leaves its root reader behind; sweep it before starting. */
     private void killStaleReaders() {
         try {
-            new ProcessBuilder("su", "-c", "pkill -f 'getevent -lt'")
+            new ProcessBuilder("su", "-c",
+                    "pkill -f 'getevent -lt'; pkill -f 'cat /dev/input/event'; "
+                            + "pkill -f 'dd if=/dev/input/event'")
                     .redirectErrorStream(true)
                     .start()
                     .waitFor();
@@ -114,11 +123,14 @@ final class StatusBarTapWatcher {
                     p.getInputStream(), StandardCharsets.UTF_8))) {
                 int blockX = 0;
                 int blockY = 0;
+                String blockPath = null;
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (line.startsWith("add device")) {
                         blockX = 0;
                         blockY = 0;
+                        Matcher device = DEVICE_PATH.matcher(line);
+                        blockPath = device.find() ? device.group(1) : null;
                         continue;
                     }
                     if (line.contains("ABS (0003)")) {
@@ -132,6 +144,7 @@ final class StatusBarTapWatcher {
                     if (blockX > 0 && blockY > 0) {
                         rawMaxX = blockX;
                         rawMaxY = blockY;
+                        touchDevicePath = blockPath;
                         return;
                     }
                 }
@@ -161,26 +174,23 @@ final class StatusBarTapWatcher {
     private void loop() {
         loadAxisRanges();
         while (running) {
-            BufferedReader reader = null;
             try {
-                Process p = new ProcessBuilder("su", "-c", "getevent -lt")
+                String path = touchDevicePath;
+                if (path == null || !path.matches("/dev/input/event\\d+")) {
+                    sleep(5000L);
+                    continue;
+                }
+                Process p = new ProcessBuilder("su", "-c",
+                        "dd if=" + path + " bs=24 2>/dev/null")
                         .redirectErrorStream(true)
                         .start();
                 process = p;
-                reader = new BufferedReader(new InputStreamReader(
-                        p.getInputStream(), StandardCharsets.UTF_8));
-                parse(reader);
+                parseBinary(p.getInputStream());
             } catch (IOException e) {
                 Log.w(TAG, "getevent unavailable", e);
                 // No root or no getevent: do not spin.
                 sleep(5000L);
             } finally {
-                if (reader != null) {
-                    try {
-                        reader.close();
-                    } catch (IOException ignored) {
-                    }
-                }
                 Process p = process;
                 process = null;
                 if (p != null) {
@@ -196,7 +206,8 @@ final class StatusBarTapWatcher {
         }
     }
 
-    private void parse(BufferedReader reader) throws IOException {
+    private void parseBinary(InputStream rawInput) throws IOException {
+        DataInputStream input = new DataInputStream(new BufferedInputStream(rawInput));
         boolean down = false;
         boolean hasStart = false;
         boolean hasPosition = false;
@@ -205,46 +216,49 @@ final class StatusBarTapWatcher {
         int currentY = 0;
         int startX = 0;
         int startY = 0;
-        String line;
-        while (running && (line = reader.readLine()) != null) {
-            if (line.contains("ABS_MT_POSITION_X")) {
-                currentX = hexValue(line);
-                hasPosition = true;
-                if (down && !hasStart) {
-                    startX = currentX;
-                    hasStart = true;
-                }
-                continue;
-            }
-            if (line.contains("ABS_MT_POSITION_Y")) {
-                currentY = hexValue(line);
-                hasPosition = true;
-                if (down && !hasStart) {
-                    startY = currentY;
-                    hasStart = true;
-                }
-                continue;
-            }
-            if (line.contains("ABS_MT_TRACKING_ID")) {
-                if (line.trim().endsWith("ffffffff")) {
-                    if (down) {
-                        maybeTap(downAt, startX, startY, currentX, currentY,
-                                hasStart && hasPosition);
+        byte[] raw = new byte[24];
+        while (running) {
+            input.readFully(raw);
+            ByteBuffer event = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+            event.position(16);
+            int type = event.getShort() & 0xffff;
+            int code = event.getShort() & 0xffff;
+            int value = event.getInt();
+
+            if (type == 3) { // EV_ABS
+                if (code == 0x35) { // ABS_MT_POSITION_X
+                    currentX = value;
+                    hasPosition = true;
+                    if (down && !hasStart) {
+                        startX = currentX;
+                        hasStart = true;
                     }
-                    down = false;
-                    hasStart = false;
-                    hasPosition = false;
-                } else if (!down) {
-                    down = true;
-                    downAt = System.currentTimeMillis();
-                    startX = currentX;
-                    startY = currentY;
-                    hasStart = hasPosition;
+                } else if (code == 0x36) { // ABS_MT_POSITION_Y
+                    currentY = value;
+                    hasPosition = true;
+                    if (down && !hasStart) {
+                        startY = currentY;
+                        hasStart = true;
+                    }
+                } else if (code == 0x39) { // ABS_MT_TRACKING_ID
+                    if (value == -1) {
+                        if (down) {
+                            maybeTap(downAt, startX, startY, currentX, currentY,
+                                    hasStart && hasPosition);
+                        }
+                        down = false;
+                        hasStart = false;
+                        hasPosition = false;
+                    } else if (!down) {
+                        down = true;
+                        downAt = System.currentTimeMillis();
+                        startX = currentX;
+                        startY = currentY;
+                        hasStart = hasPosition;
+                    }
                 }
-                continue;
-            }
-            if (line.contains("BTN_TOUCH")) {
-                boolean pressed = line.trim().endsWith("00000001");
+            } else if (type == 1 && code == 0x14a) { // EV_KEY BTN_TOUCH
+                boolean pressed = value != 0;
                 if (pressed && !down) {
                     down = true;
                     downAt = System.currentTimeMillis();
@@ -259,9 +273,6 @@ final class StatusBarTapWatcher {
                     hasPosition = false;
                 }
             }
-        }
-        if (down && hasStart && hasPosition) {
-            maybeTap(downAt, startX, startY, currentX, currentY, true);
         }
     }
 
