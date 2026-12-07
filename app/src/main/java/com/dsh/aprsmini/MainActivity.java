@@ -569,7 +569,7 @@ public class MainActivity extends Activity
             updateIdentityPreview();
             refreshPermissionStatus();
         }
-        if (page == PAGE_SETTINGS) {
+        if (page == PAGE_SETTINGS || page == PAGE_RECORDS) {
             stopStatusBarWatcher();
         } else {
             startStatusBarWatcher();

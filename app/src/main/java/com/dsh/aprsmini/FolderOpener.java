@@ -17,12 +17,15 @@ import java.io.File;
 final class FolderOpener {
 
     private static final String[] MANAGERS = {
-            "com.coloros.filemanager",
-            "com.oplus.filemanager",
-            "com.oplus.filemanagerx",
+            // DocumentsUI opens a directory URI at that directory.  Some OEM
+            // file managers accept the intent but only show Documents root,
+            // so they must come after DocumentsUI.
             "com.google.android.documentsui",
             "com.android.documentsui",
             "com.android.filemanager",
+            "com.coloros.filemanager",
+            "com.oplus.filemanager",
+            "com.oplus.filemanagerx",
             "com.miui.fileexplorer",
             "com.sec.android.app.myfiles",
             "com.huawei.hidisk"
