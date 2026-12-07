@@ -2192,7 +2192,7 @@ public class MainActivity extends Activity
         if (index == 1) {
             return "iGate 数据与隐私（摘要）";
         }
-        return "APRS-IS iGate 规范（摘要）";
+        return "APRS-IS iGate 与射频发射规范（摘要）";
     }
 
     private String igateTermBody(int index) {
@@ -2214,13 +2214,18 @@ public class MainActivity extends Activity
                     + "5. 相关依据包括《个人信息保护法》《数据安全法》《网络安全法》等。\n\n"
                     + "本摘要仅供理解，不构成法律意见；具体以现行法规和专业意见为准。";
         }
-        return "APRS-IS iGate 规范（摘要）\n\n"
-                + "1. iGate 只转发从射频收到、校验有效的 APRS 分组；不上传来自 APRS-IS 的分组。\n"
-                + "2. 接收上传使用 qAO,呼号-10；双向 iGate 从射频上传使用 qAR。任何射频发射都必须符合当地无线电法规。\n"
-                + "3. 不转发 TCPIP、TCPXX、NOGATE、RFONLY、已有 q 构造、第三方 } 包和通用查询 ?。\n"
-                + "4. 应做重复包抑制和同呼号速率限制，避免重复上传和 flooding。\n"
-                + "5. 使用真实、合法的呼号和 APRS-IS 登录；遵守所连服务器政策和 APRS-IS 文档。\n"
-                + "6. 参考 APRS-IS IGate Design / IGate Details 和 APRS Protocol Reference。\n\n"
+        return "APRS-IS iGate 与射频发射规范（摘要）\n\n"
+                + "1. RF→APRS-IS：只转发校验有效、控制字段 0x03、PID 0xF0 的 AX.25 UI 帧；不转发来自 APRS-IS 的分组、第三方 } 包中的 TCPIP/TCPXX、通用查询 ?，以及路径含 TCPIP/TCPXX/NOGATE/RFONLY 的包。不要开启 TNC PASSALL。\n"
+                + "2. 路径：接收型只能上传、不能发射，使用 qAO,呼号-10；双向 iGate 使用 qAR,呼号-10。除追加 q 构造和 IGate 呼号外，不修改原始路径。\n"
+                + "3. APRS-IS→RF 只能转发消息及伴随位置，且必须同时满足：收信台在预设时间内被本地 RF 听到并在范围内；发信台近期没有被 RF 直接听到；发信台路径不含 TCPXX/NOGATE/RFONLY；收信台近期没有在 APRS-IS 上出现。也可按台长设定的呼号/对象规则转发。\n"
+                + "4. 向 RF 转发必须使用第三方格式：\n"
+                + "IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据\n"
+                + "其中 TCPIP,IGATECALL* 是强制的第三方路径；APRS-IS 路径必须在转发前移除。\n"
+                + "5. q 构造和 I 构造绝不能出现在 RF 上；除第三方封装包内部外，TCPIP 和 TCPXX 也不能出现在 RF 上。\n"
+                + "6. 当前版本只实现接收上传；以后加入双向发射时，必须实现上述本地电台判定、第三方封装和 qAR 规则，不能把 APRS-IS 普通数据包直接发射。\n"
+                + "7. 任何 RF 发射都必须持有有效业余无线电操作证书和电台执照，在许可频段、功率和模式下使用本人呼号，不得造成有害干扰。\n"
+                + "8. 应做重复包抑制、同呼号速率限制和服务器政策要求的限速，避免 flooding。\n"
+                + "9. 参考 APRS-IS IGate Design / IGate Details、q 构造文档和 APRS Protocol Reference。\n\n"
                 + "本摘要仅供理解，具体以 APRS-IS 官方文档和服务器政策为准。";
     }
 

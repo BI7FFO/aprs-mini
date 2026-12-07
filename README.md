@@ -267,6 +267,26 @@ iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。当前版本以音�
 - 使用独立的“iGate 附加信息”作为信标注释
 - 关闭 iGate 时恢复启用前保存的设置快照
 
+### 发射与双向规范
+
+- RF→APRS-IS 只转发校验有效、控制字段 0x03、PID 0xF0 的 AX.25 UI 帧；不转发 APRS-IS 来源、第三方 `}` 包中的 TCPIP/TCPXX、通用查询 `?`、路径含 TCPIP/TCPXX/NOGATE/RFONLY 的包；不要开启 TNC PASSALL。
+- 接收上传用 `qAO,呼号-10`；双向 iGate 用 `qAR,呼号-10`。除 q 构造和 IGate 呼号外不修改原始路径。
+- APRS-IS→RF 只能转发消息及伴随位置，且必须同时满足：
+  - 收信台在预设时间内被本地 RF 听到并在范围内
+  - 发信台近期没有被 RF 直接听到
+  - 发信台路径不含 TCPXX/NOGATE/RFONLY
+  - 收信台近期没有在 APRS-IS 上出现
+- 向 RF 转发必须使用第三方格式：
+
+```text
+IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据
+```
+
+- `TCPIP,IGATECALL*` 是强制的第三方路径；APRS-IS 路径必须在转发前移除。
+- q 构造和 I 构造绝不能出现在 RF 上；除第三方封装内部外，TCPIP/TCPXX 也不能出现在 RF 上。
+- 当前版本只做接收上传；未来双向发射必须实现上述规则，不能把 APRS-IS 普通数据包直接发射。
+- 任何 RF 发射都必须持有有效操作证书和电台执照，在许可范围内使用本人呼号并避免有害干扰。
+
 ### 上传规则
 
 - 接收上传路径追加 `qAO,呼号-10`；双向 iGate 从射频上传使用 `qAR`。任何射频发射都必须符合当地法规。
