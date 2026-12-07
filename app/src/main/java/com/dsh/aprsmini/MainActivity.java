@@ -548,6 +548,11 @@ public class MainActivity extends Activity
             updateIdentityPreview();
             refreshPermissionStatus();
         }
+        if (page == PAGE_SETTINGS) {
+            stopStatusBarWatcher();
+        } else {
+            startStatusBarWatcher();
+        }
         updateIgateUi();
         startLiveMotionIfNeeded();
     }
@@ -3921,7 +3926,7 @@ public class MainActivity extends Activity
      * grant, and only while the activity is resumed.
      */
     private void startStatusBarWatcher() {
-        if (rootState != RootHelper.State.GRANTED) {
+        if (rootState != RootHelper.State.GRANTED || currentPage == PAGE_SETTINGS) {
             return;
         }
         if (statusBarWatcher == null) {
