@@ -545,11 +545,10 @@ public final class BeaconSender {
         Thread networkThread = null;
         if (cfg.useNetwork) {
             networkThread = new Thread(() -> {
-                int passcode = AprsPacket.passcode(cfg.callsign);
                 try {
-                    AprsClient.sendBeacon(cfg.server, cfg.port, cfg.source, passcode, packet);
+                    AprsIsSession.get(context).send(packet, 20000L);
                     networkOk.set(true);
-                } catch (AprsClient.AprsException e) {
+                } catch (AprsIsSession.AprsException e) {
                     networkError.set(e.getMessage());
                 } catch (Throwable t) {
                     networkError.set(safe(t));

@@ -23,10 +23,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.Editable;
-import android.text.InputFilter;
-import android.text.Spannable;
 import android.text.SpannableString;
-import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -56,9 +53,10 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity
+        implements PendingMessageController.Host, RecordsController.Host,
+        SettingsBinder.Host {
 
     private static final int PAGE_HOME = 0;
     private static final int PAGE_TIMER = 1;
@@ -70,6 +68,7 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFICATION = 1002;
     private static final int REQ_BACKGROUND = 1003;
     private static final int REQ_MIC = 1004;
+    private static final int REQ_STORAGE = 1005;
 
     private static final int PENDING_NONE = 0;
     private static final int PENDING_RELOCATE = 1;
@@ -81,23 +80,10 @@ public class MainActivity extends Activity {
     private SharedPreferences p;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private final ExecutorService recordsExecutor = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "aprs-records");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY);
-        return thread;
-    });
+    private RecordsController recordsController;
+    private SettingsBinder settingsBinder;
 
     private int currentPage = PAGE_HOME;
-    private volatile int recordsGeneration;
-    private Future<?> recordsTask;
-    private ScrollView recordsScrollView;
-    private RecordFilterSnapshot recordsSnapshot;
-    private final java.util.List<RecordEntry> recordsFiltered = new java.util.ArrayList<>();
-    private final java.util.List<Integer> recordStartOffsets = new java.util.ArrayList<>();
-    private int recordsRendered;
-    private boolean recordsUserScrolled;
-    private boolean recordsResetScrollOnApply;
     private int pendingAction = PENDING_NONE;
     private boolean suppress;
     private boolean receiverRegistered;
@@ -136,8 +122,6 @@ public class MainActivity extends Activity {
     private CheckBox cbMsgAudio;
     private boolean messageInputValid = true;
     private boolean messageTransportInitialized;
-    private boolean pendingMessageNetwork;
-    private boolean pendingMessageAudio;
     private CheckBox cbMessageDelay;
     private EditText etMessageDelaySeconds;
     private CheckBox cbSendAck;
@@ -157,13 +141,8 @@ public class MainActivity extends Activity {
     private EditText etAutoReply;
     private EditText etAutoReplyDelay;
     private TextView tvAutoReplyWarning;
-    private boolean messageSending;
-    private Runnable pendingMessageSend;
-    private Runnable pendingMessageCountdown;
-    private int pendingMessageRemaining;
-    private String pendingMessageTo;
-    private String pendingMessageText;
-    private String pendingMessageId;
+    private PendingMessageController pendingMessages;
+    private SquelchController squelchController;
 
     private EditText etLon;
     private EditText etLat;
@@ -218,23 +197,17 @@ public class MainActivity extends Activity {
     private CheckBox cbAudioParse;
     private EditText etPreCarrier;
     private LevelMeterView levelMeter;
+    private TextView btnResetSquelch;
+    private TextView tvVersion;
+    private TextView tvMsgRetry;
+    private CheckBox cbMsgRetry;
+    private EditText etMsgRetrySeconds;
+    private EditText etMsgRetryAttempts;
     private TextView tvMicStatus;
     private TextView tvLevelLabel;
     private View audioPrecarrierBlock;
     private View audioParseBlock;
     private TextView tvNetworkStatus;
-    private TextView recordsContainer;
-    private TextView btnClearRecords;
-    private TextView btnSearchRecords;
-    private TextView btnClearSearchRecords;
-    private TextView recordsFilterStatus;
-    private CheckBox cbRecordsAudio;
-    private CheckBox cbRecordsNetwork;
-    private CheckBox cbRecordsDirected;
-    private CheckBox cbRecordsPosition;
-    private CheckBox cbRecordsReceived;
-    private CheckBox cbRecordsSent;
-    private String recordsSearchQuery = "";
     private NetworkReceiver networkReceiver;
     private String lastNetworkSignature = "";
     private boolean audioServiceRunning;
@@ -255,6 +228,9 @@ public class MainActivity extends Activity {
     private TextView btnPrecise;
     private TextView btnBackgroundLocation;
     private TextView btnNotification;
+    private TextView btnStorage;
+    private TextView btnRoot;
+    private StatusBarTapWatcher statusBarWatcher;
     private TextView tvPermissionStatus;
     private TextView tvGpl;
     private TextView tvLegalNotice;
@@ -274,7 +250,7 @@ public class MainActivity extends Activity {
             } else if (RecordStore.ACTION_RECORD.equals(action)) {
                 refreshLastMessageCard();
                 if (currentPage == PAGE_RECORDS) {
-                    refreshRecords();
+                    recordsController.refreshRecords();
                 }
             } else if (AudioReceiveService.ACTION_LEVEL.equals(action)) {
                 if (levelMeter != null) {
@@ -290,6 +266,27 @@ public class MainActivity extends Activity {
                             ? "音频接收服务运行中（后台可用）"
                             : "音频接收已停止" + (message == null ? "" : "：" + message));
                 }
+            } else if (MessageRetryTracker.ACTION_STATE.equals(action)) {
+                String text = intent.getStringExtra(MessageRetryTracker.EXTRA_TEXT);
+                if (text != null && tvMsgStatus != null) {
+                    tvMsgStatus.setText(text);
+                }
+                boolean exhausted = intent.getBooleanExtra(
+                        MessageRetryTracker.EXTRA_EXHAUSTED, false);
+                if (exhausted) {
+                    showRetryExhausted();
+                } else if (intent.getBooleanExtra(MessageRetryTracker.EXTRA_WAITING, false)) {
+                    showRetryCountdown(
+                            intent.getIntExtra(MessageRetryTracker.EXTRA_REMAIN, 0),
+                            intent.getIntExtra(MessageRetryTracker.EXTRA_ATTEMPT, 1),
+                            intent.getIntExtra(MessageRetryTracker.EXTRA_TOTAL, 5));
+                }
+                if (intent.getBooleanExtra(MessageRetryTracker.EXTRA_DONE, false)) {
+                    if (!exhausted) {
+                        hideRetryCountdown();
+                    }
+                    refreshLastMessageCard();
+                }
             }
         }
     };
@@ -298,9 +295,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         p = Prefs.sp(this);
+        pendingMessages = new PendingMessageController(main, p, this);
+        recordsController = new RecordsController(this, p, main, this);
+        settingsBinder = new SettingsBinder(this, p, this);
         bindViews();
+        recordsController.bind();
         loadFieldsFromPrefs();
+        squelchController = new SquelchController(this, levelMeter, tvLevelLabel,
+                btnResetSquelch, p);
+        squelchController.bind();
+        maybeAskStorageOnce();
+        maybeRestoreRootGrant();
         setupNavigation();
         setupHomeListeners();
         setupTimerListeners();
@@ -316,7 +323,6 @@ public class MainActivity extends Activity {
         pageTimer = findViewById(R.id.page_timer);
         pageSend = findViewById(R.id.page_send);
         pageRecords = findViewById(R.id.page_records);
-        recordsScrollView = findViewById(R.id.page_records);
         pageSettings = findViewById(R.id.page_settings);
         navHome = findViewById(R.id.btn_nav_home);
         navTimer = findViewById(R.id.btn_nav_timer);
@@ -377,30 +383,30 @@ public class MainActivity extends Activity {
         cbAudioParse = findViewById(R.id.cb_audio_parse);
         etPreCarrier = findViewById(R.id.et_precarrier);
         levelMeter = findViewById(R.id.level_meter);
+        btnResetSquelch = findViewById(R.id.btn_reset_squelch);
+        tvVersion = findViewById(R.id.tv_version);
+        cbMsgRetry = findViewById(R.id.cb_msg_retry);
+        etMsgRetrySeconds = findViewById(R.id.et_msg_retry_seconds);
+        etMsgRetryAttempts = findViewById(R.id.et_msg_retry_attempts);
+        tvMsgRetry = findViewById(R.id.tv_msg_retry);
+        if (tvMsgRetry != null) {
+            tvMsgRetry.setOnClickListener(v -> {
+                if (MessageRetryTracker.isWaiting()) {
+                    MessageRetryTracker.cancel();
+                    showRetryCancelled();
+                    if (tvMsgStatus != null) {
+                        tvMsgStatus.setText("已取消重传，不再等待回执。");
+                    }
+                } else {
+                    hideRetryCountdown();
+                }
+            });
+        }
         tvMicStatus = findViewById(R.id.tv_mic_status);
         tvLevelLabel = findViewById(R.id.tv_level_label);
         audioPrecarrierBlock = findViewById(R.id.audio_precarrier_block);
         audioParseBlock = findViewById(R.id.audio_parse_block);
         tvNetworkStatus = findViewById(R.id.tv_network_status);
-        recordsContainer = findViewById(R.id.records_container);
-        if (recordsScrollView != null) {
-            recordsScrollView.setOnScrollChangeListener((v, scrollX, scrollY, oldX, oldY) -> {
-                if (scrollY != oldY) {
-                    recordsUserScrolled = true;
-                }
-                maybeLoadMoreRecords();
-            });
-        }
-        btnClearRecords = findViewById(R.id.btn_clear_records);
-        btnSearchRecords = findViewById(R.id.btn_search_records);
-        btnClearSearchRecords = findViewById(R.id.btn_clear_search_records);
-        recordsFilterStatus = findViewById(R.id.tv_records_filter_status);
-        cbRecordsAudio = findViewById(R.id.cb_records_audio);
-        cbRecordsNetwork = findViewById(R.id.cb_records_network);
-        cbRecordsDirected = findViewById(R.id.cb_records_directed);
-        cbRecordsPosition = findViewById(R.id.cb_records_position);
-        cbRecordsReceived = findViewById(R.id.cb_records_received);
-        cbRecordsSent = findViewById(R.id.cb_records_sent);
         etMsgTo = findViewById(R.id.et_msg_to);
         etMsgText = findViewById(R.id.et_msg_text);
         btnSendMessage = findViewById(R.id.btn_send_message);
@@ -451,80 +457,50 @@ public class MainActivity extends Activity {
         btnPrecise = findViewById(R.id.btn_precise);
         btnBackgroundLocation = findViewById(R.id.btn_background_location);
         btnNotification = findViewById(R.id.btn_notification);
+        btnStorage = findViewById(R.id.btn_storage);
+        btnRoot = findViewById(R.id.btn_root);
+        if (btnRoot != null) {
+            btnRoot.setOnClickListener(v -> requestRootPermission());
+            paintRootButton(rootState);
+        }
         tvPermissionStatus = findViewById(R.id.tv_permission_status);
         tvGpl = findViewById(R.id.tv_gpl);
         tvLegalNotice = findViewById(R.id.tv_legal_notice);
     }
 
     private void loadFieldsFromPrefs() {
-        suppress = true;
-        etLon.setText(Prefs.lonText(p));
-        etLat.setText(Prefs.latText(p));
-        etAlt.setText(Prefs.alt(p));
-        etSpeed.setText(Prefs.speedText(p));
-        etCourse.setText(Prefs.courseText(p));
-        if (Prefs.speedText(p).trim().isEmpty()) {
-            Prefs.putBool(p, Prefs.SPEED_MANUAL, false);
-        }
-        if (Prefs.courseText(p).trim().isEmpty()) {
-            Prefs.putBool(p, Prefs.COURSE_MANUAL, false);
-        }
-        cbSendAlt.setChecked(Prefs.sendAltitude(p));
-        cbSendMotion.setChecked(Prefs.sendMotion(p));
-        cbAlwaysLocation.setChecked(Prefs.alwaysLocation(p));
-        boolean useNetwork = Prefs.useNetwork(p);
-        boolean useAudio = Prefs.useAudio(p);
-        if (!useNetwork && !useAudio) {
-            useAudio = true;
-        }
-        cbUseNetwork.setChecked(useNetwork);
-        cbUseAudio.setChecked(useAudio);
-        cbAudioParse.setChecked(Prefs.audioParse(p));
-        etPreCarrier.setText(Prefs.preCarrier(p));
-        updateAudioControls(useAudio);
-        etDest.setText(Prefs.destination(p));
-        etPath.setText(Prefs.path(p));
-        cbQAuto.setChecked(Prefs.qAuto(p));
-        updateQConstructLabel();
-        setQFieldsEnabled(cbQAuto.isChecked());
-        etComment.setText(Prefs.comment(p));
-        etInterval.setText(Prefs.interval(p));
-        cbReduce.setChecked(Prefs.reduce(p));
-        etSkipCount.setText(Prefs.skipCount(p));
-        etMoveThreshold.setText(Prefs.threshold(p));
-        etCallsign.setText(Prefs.callsign(p));
-        etSsid.setText(Prefs.ssidText(p));
-        applySsidConstraints();
-        cbMessageDelay.setChecked(Prefs.msgDelayEnabled(p));
-        etMessageDelaySeconds.setText(String.valueOf(Prefs.msgDelaySeconds(p)));
-        setMessageDelayFieldsEnabled(cbMessageDelay.isChecked());
-        cbSendAck.setChecked(Prefs.sendAckEnabled(p));
-        cbAutoReply.setChecked(Prefs.autoReplyEnabled(p));
-        cbMsgNotify.setChecked(Prefs.msgNotifyEnabled(p));
-        cbParseOnlyOwn.setChecked(Prefs.parseOnlyOwnMessagesEnabled(p));
-        cbIgate.setChecked(Prefs.igateEnabled(p));
-        etIgateCooldown.setText(String.valueOf(Prefs.igateCooldownSeconds(p)));
-        etIgateComment.setText(Prefs.igateComment(p));
-        etAutoReply.setText(Prefs.autoReplyText(p));
-        etAutoReplyDelay.setText(String.valueOf(Prefs.autoReplyDelaySeconds(p)));
-        btnIcon.setText(Icons.label(Prefs.icon(p)) + "   ▾");
-        etServer.setText(Prefs.server(p));
-        etPort.setText(Prefs.port(p));
-        cbFuzzy.setChecked(Prefs.fuzzy(p));
-        etFuzzyRadius.setText(Prefs.fuzzyRadius(p));
-        cbOnlineAlt.setChecked(Prefs.onlineAltitude(p));
-        setupBaroCalibration();
-        cbAutoGeoid.setChecked(Prefs.autoGeoid(p));
-        cbAutoGeoid.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.AUTO_GEOID, isChecked);
-                updateGeoidCalibrationAvailability();
+        withSuppress(() -> {
+            etLon.setText(Prefs.lonText(p));
+            etLat.setText(Prefs.latText(p));
+            etAlt.setText(Prefs.alt(p));
+            etSpeed.setText(Prefs.speedText(p));
+            etCourse.setText(Prefs.courseText(p));
+            if (Prefs.speedText(p).trim().isEmpty()) {
+                Prefs.putBool(p, Prefs.SPEED_MANUAL, false);
             }
+            if (Prefs.courseText(p).trim().isEmpty()) {
+                Prefs.putBool(p, Prefs.COURSE_MANUAL, false);
+            }
+            cbSendAlt.setChecked(Prefs.sendAltitude(p));
+            cbSendMotion.setChecked(Prefs.sendMotion(p));
+            cbAlwaysLocation.setChecked(Prefs.alwaysLocation(p));
+            settingsBinder.loadFromPrefs();
+            etDest.setText(Prefs.destination(p));
+            etPath.setText(Prefs.path(p));
+            cbQAuto.setChecked(Prefs.qAuto(p));
+            updateQConstructLabel();
+            setQFieldsEnabled(cbQAuto.isChecked());
+            etComment.setText(Prefs.comment(p));
+            etInterval.setText(Prefs.interval(p));
+            cbReduce.setChecked(Prefs.reduce(p));
+            etSkipCount.setText(Prefs.skipCount(p));
+            etMoveThreshold.setText(Prefs.threshold(p));
+            setupBaroCalibration();
+            setupGeoidCalibration();
+            setReduceFieldsEnabled(cbReduce.isChecked());
+            setFuzzyFieldsEnabled(cbFuzzy.isChecked());
+            pendingMessages.restoreDraft();
         });
-        setupGeoidCalibration();
-        setReduceFieldsEnabled(cbReduce.isChecked());
-        setFuzzyFieldsEnabled(cbFuzzy.isChecked());
-        suppress = false;
         validateAutoReplyInput();
         updateIgateUi();
     }
@@ -540,11 +516,7 @@ public class MainActivity extends Activity {
     private void showPage(int page) {
         currentPage = page;
         if (page != PAGE_RECORDS) {
-            recordsGeneration++;
-            if (recordsTask != null) {
-                recordsTask.cancel(true);
-                recordsTask = null;
-            }
+            recordsController.cancelPending();
         }
         pageHome.setVisibility(page == PAGE_HOME ? View.VISIBLE : View.GONE);
         pageTimer.setVisibility(page == PAGE_TIMER ? View.VISIBLE : View.GONE);
@@ -571,7 +543,7 @@ public class MainActivity extends Activity {
                         : "已关闭延迟，点击发送会立即发出。");
             }
         } else if (page == PAGE_RECORDS) {
-            refreshRecords();
+            recordsController.refreshRecords();
         } else {
             updateIdentityPreview();
             refreshPermissionStatus();
@@ -737,9 +709,9 @@ public class MainActivity extends Activity {
         etDest.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus && !suppress) {
                 String dest = AprsPacket.normalizeDestination(etDest.getText().toString());
-                suppress = true;
-                etDest.setText(dest);
-                suppress = false;
+                withSuppress(() -> {
+                    etDest.setText(dest);
+                });
                 Prefs.put(p, Prefs.DESTINATION, dest);
                 updateFullHeader();
                 updateIdentityPreview();
@@ -758,9 +730,9 @@ public class MainActivity extends Activity {
             if (!hasFocus && !suppress) {
                 String normalized = AprsPacket.normalizePath(etPath.getText().toString());
                 if (normalized != null) {
-                    suppress = true;
-                    etPath.setText(normalized);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etPath.setText(normalized);
+                    });
                     Prefs.put(p, Prefs.PATH, normalized);
                 }
                 updateFullHeader();
@@ -896,18 +868,18 @@ public class MainActivity extends Activity {
                 String speed = formatSpeedKmh(fix.speedMps);
                 if (!speed.equals(etSpeed.getText().toString())) {
                     Prefs.put(p, Prefs.SPEED_TEXT, speed);
-                    suppress = true;
-                    etSpeed.setText(speed);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etSpeed.setText(speed);
+                    });
                 }
             }
             if (!courseManualEffective() && fix.hasBearing() && !etCourse.hasFocus()) {
                 String course = formatCourse(fix.bearing);
                 if (!course.equals(etCourse.getText().toString())) {
                     Prefs.put(p, Prefs.COURSE_TEXT, course);
-                    suppress = true;
-                    etCourse.setText(course);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etCourse.setText(course);
+                    });
                 }
             }
             refreshCompassOffsetUi();
@@ -948,39 +920,39 @@ public class MainActivity extends Activity {
                         if (isFinishing() || isDestroyed()) {
                             return;
                         }
-                        boolean changed = false;
-                        suppress = true;
-                        if (!Prefs.posManual(p)) {
-                            String lon = AprsPacket.formatLonDms(fix.lon);
-                            String lat = AprsPacket.formatLatDms(fix.lat);
-                            Prefs.put(p, Prefs.LON_TEXT, lon);
-                            Prefs.put(p, Prefs.LAT_TEXT, lat);
-                            etLon.setText(lon);
-                            etLat.setText(lat);
-                            changed = true;
-                        }
-                        if (wantAltitude && !Prefs.altManual(p) && fix.hasAltitude()) {
-                            String alt = formatAltitude(Math.max(0, fix.altitude));
-                            Prefs.put(p, Prefs.ALT, alt);
-                            etAlt.setText(alt);
-                            changed = true;
-                        }
-                        if (wantMotion && !speedManualEffective() && fix.hasSpeed()) {
-                            String speed = formatSpeedKmh(fix.speedMps);
-                            Prefs.put(p, Prefs.SPEED_TEXT, speed);
-                            etSpeed.setText(speed);
-                            changed = true;
-                        }
-                        if (wantMotion && !courseManualEffective() && fix.hasBearing()) {
-                            String course = formatCourse(fix.bearing);
-                            Prefs.put(p, Prefs.COURSE_TEXT, course);
-                            etCourse.setText(course);
-                            changed = true;
-                        }
-                        suppress = false;
+                        final boolean[] changed = {false};
+                        withSuppress(() -> {
+                            if (!Prefs.posManual(p)) {
+                                String lon = AprsPacket.formatLonDms(fix.lon);
+                                String lat = AprsPacket.formatLatDms(fix.lat);
+                                Prefs.put(p, Prefs.LON_TEXT, lon);
+                                Prefs.put(p, Prefs.LAT_TEXT, lat);
+                                etLon.setText(lon);
+                                etLat.setText(lat);
+                                changed[0] = true;
+                            }
+                            if (wantAltitude && !Prefs.altManual(p) && fix.hasAltitude()) {
+                                String alt = formatAltitude(Math.max(0, fix.altitude));
+                                Prefs.put(p, Prefs.ALT, alt);
+                                etAlt.setText(alt);
+                                changed[0] = true;
+                            }
+                            if (wantMotion && !speedManualEffective() && fix.hasSpeed()) {
+                                String speed = formatSpeedKmh(fix.speedMps);
+                                Prefs.put(p, Prefs.SPEED_TEXT, speed);
+                                etSpeed.setText(speed);
+                                changed[0] = true;
+                            }
+                            if (wantMotion && !courseManualEffective() && fix.hasBearing()) {
+                                String course = formatCourse(fix.bearing);
+                                Prefs.put(p, Prefs.COURSE_TEXT, course);
+                                etCourse.setText(course);
+                                changed[0] = true;
+                            }
+                        });
                         updateHomeBadges();
                         startLiveMotionIfNeeded();
-                        Toast.makeText(MainActivity.this, changed
+                        Toast.makeText(MainActivity.this, changed[0]
                                         ? "已按勾选项更新自动字段"
                                         : "已切到自动，但勾选项本次没有新数据",
                                 Toast.LENGTH_SHORT).show();
@@ -1059,7 +1031,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateMessageSendState() {
-        if (pendingMessageSend != null) {
+        if (pendingMessages.hasPending()) {
             btnSendMessage.setEnabled(true);
             btnSendMessage.setAlpha(1f);
             return;
@@ -1166,9 +1138,9 @@ public class MainActivity extends Activity {
             }
             if (!Prefs.useNetwork(p)) {
                 if (isChecked) {
-                    suppress = true;
-                    cbMsgNetwork.setChecked(false);
-                    suppress = false;
+                    withSuppress(() -> {
+                        cbMsgNetwork.setChecked(false);
+                    });
                 }
                 Toast.makeText(this, "在设置中开启网络方式才能勾选",
                         Toast.LENGTH_SHORT).show();
@@ -1202,49 +1174,24 @@ public class MainActivity extends Activity {
         cbMsgNetwork.setAlpha(networkAllowed ? 1f : 0.4f);
         cbMsgNetwork.setTextColor(getColor(networkAllowed ? R.color.ink : R.color.muted));
         setMessageTransportOption(cbMsgAudio, audioAllowed);
-        boolean previousSuppress = suppress;
-        suppress = true;
-        if (!networkAllowed) {
-            cbMsgNetwork.setChecked(false);
-        }
-        if (!audioAllowed) {
-            cbMsgAudio.setChecked(false);
-        }
-        if (!messageTransportInitialized) {
-            cbMsgNetwork.setChecked(networkAllowed);
-            cbMsgAudio.setChecked(audioAllowed);
-            messageTransportInitialized = true;
-        }
-        suppress = previousSuppress;
+        withSuppress(() -> {
+            if (!networkAllowed) {
+                cbMsgNetwork.setChecked(false);
+            }
+            if (!audioAllowed) {
+                cbMsgAudio.setChecked(false);
+            }
+            if (!messageTransportInitialized) {
+                cbMsgNetwork.setChecked(networkAllowed);
+                cbMsgAudio.setChecked(audioAllowed);
+                messageTransportInitialized = true;
+            }
+        });
         updateMessageSendState();
     }
 
-    private int currentMessageDelaySeconds() {
-        try {
-            int value = Integer.parseInt(etMessageDelaySeconds.getText().toString().trim());
-            return Math.max(1, value);
-        } catch (NumberFormatException e) {
-            return Prefs.msgDelaySeconds(p);
-        }
-    }
-    private int currentAutoReplyDelaySeconds() {
-        try {
-            int value = Integer.parseInt(etAutoReplyDelay.getText().toString().trim());
-            return Math.max(0, Math.min(60, value));
-        } catch (NumberFormatException e) {
-            return Prefs.autoReplyDelaySeconds(p);
-        }
-    }
-
-    private void normalizeAutoReplyDelayField() {
-        int value = currentAutoReplyDelaySeconds();
-        suppress = true;
-        etAutoReplyDelay.setText(String.valueOf(value));
-        suppress = false;
-        Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS, String.valueOf(value));
-    }
-
-    private void validateAutoReplyInput() {
+    @Override
+    public void validateAutoReplyInput() {
         if (etAutoReply == null || tvAutoReplyWarning == null) {
             return;
         }
@@ -1268,15 +1215,15 @@ public class MainActivity extends Activity {
         }
         Prefs.putBool(p, Prefs.IGATE_ENABLED, true);
         if (!cbAudioParse.isChecked()) {
-            suppress = true;
-            cbAudioParse.setChecked(true);
-            suppress = false;
+            withSuppress(() -> {
+                cbAudioParse.setChecked(true);
+            });
             Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
         }
         Prefs.putBool(p, Prefs.REDUCE, false);
-        suppress = true;
-        cbReduce.setChecked(false);
-        suppress = false;
+        withSuppress(() -> {
+            cbReduce.setChecked(false);
+        });
         forceIgateAutoPosition();
         ensureMicPermission(true);
         updateIgateUi();
@@ -1307,7 +1254,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private int currentIgateCooldownSeconds() {
+    @Override
+    public int currentIgateCooldownSeconds() {
         try {
             int value = Integer.parseInt(etIgateCooldown.getText().toString().trim());
             return Math.max(0, Math.min(300, value));
@@ -1318,9 +1266,9 @@ public class MainActivity extends Activity {
 
     private void normalizeIgateCooldownField() {
         int value = currentIgateCooldownSeconds();
-        suppress = true;
-        etIgateCooldown.setText(String.valueOf(value));
-        suppress = false;
+        withSuppress(() -> {
+            etIgateCooldown.setText(String.valueOf(value));
+        });
         Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS, String.valueOf(value));
     }
 
@@ -1334,7 +1282,8 @@ public class MainActivity extends Activity {
                 && LocationHelper.hasFine(this);
     }
 
-    private boolean igateActive() {
+    @Override
+    public boolean igateActive() {
         return Prefs.igateEnabled(p) && igateEligible();
     }
 
@@ -1345,9 +1294,9 @@ public class MainActivity extends Activity {
         boolean eligible = igateEligible();
         if (!eligible) {
             if (cbIgate.isChecked()) {
-                suppress = true;
-                cbIgate.setChecked(false);
-                suppress = false;
+                withSuppress(() -> {
+                    cbIgate.setChecked(false);
+                });
                 Prefs.putBool(p, Prefs.IGATE_ENABLED, false);
                 stopTimerForIgateExit();
             }
@@ -1379,9 +1328,9 @@ public class MainActivity extends Activity {
             etIgateCooldown.setEnabled(true);
             if (cbIgate.isChecked()) {
                 if (!cbAudioParse.isChecked()) {
-                    suppress = true;
-                    cbAudioParse.setChecked(true);
-                    suppress = false;
+                    withSuppress(() -> {
+                        cbAudioParse.setChecked(true);
+                    });
                     Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
                 }
                 tvIgateStatus.setText("iGate 已启用：仅上传，不下发；网络接收关闭，音频发送关闭，音频解析接收中。");
@@ -1401,9 +1350,9 @@ public class MainActivity extends Activity {
                 Prefs.putBool(p, Prefs.REDUCE, false);
             }
             if (cbReduce.isChecked()) {
-                suppress = true;
-                cbReduce.setChecked(false);
-                suppress = false;
+                withSuppress(() -> {
+                    cbReduce.setChecked(false);
+                });
             }
             if (!Prefs.timerEnabled(p)) {
                 startTimerNow();
@@ -1445,9 +1394,9 @@ public class MainActivity extends Activity {
             setFuzzyFieldsEnabled(cbFuzzy.isChecked());
         }
         if (active && cbAudioParse != null && !cbAudioParse.isChecked()) {
-            suppress = true;
-            cbAudioParse.setChecked(true);
-            suppress = false;
+            withSuppress(() -> {
+                cbAudioParse.setChecked(true);
+            });
             Prefs.putBool(p, Prefs.AUDIO_PARSE, true);
         }
     }
@@ -1475,12 +1424,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void setMessageDelayFieldsEnabled(boolean enabled) {
-        etMessageDelaySeconds.setEnabled(enabled);
-        etMessageDelaySeconds.setAlpha(enabled ? 1f : 0.4f);
-        etMessageDelaySeconds.setTextColor(getColor(enabled ? R.color.ink : R.color.muted));
-    }
-
     private void setMessageFieldsEnabled(boolean enabled, String waitingHint) {
         etMsgTo.setEnabled(enabled);
         etMsgText.setEnabled(enabled);
@@ -1500,15 +1443,14 @@ public class MainActivity extends Activity {
         btnSendMessage.setTextColor(getColor(R.color.white));
     }
 
-    private void updatePendingMessageUi() {
-        btnSendMessage.setText("撤回（" + pendingMessageRemaining + "）");
-        setSendButtonWithdrawing(true);
-        etMsgText.setHint("等待倒计时结束");
-        tvMsgStatus.setText("等待发送；点“撤回”可取消。");
+    @Override
+    public boolean isRecordsPageVisible() {
+        return currentPage == PAGE_RECORDS;
     }
 
-    private void openSendTo(String call) {
-        if (pendingMessageSend != null) {
+    @Override
+    public void openSendTo(String call) {
+        if (pendingMessages.hasPending()) {
             showPage(PAGE_SEND);
             tvMsgStatus.setText("当前消息正在等待发送，请先撤回或等待完成。");
             return;
@@ -1578,7 +1520,7 @@ public class MainActivity extends Activity {
         if (to.isEmpty() && text.isEmpty()) {
             return;
         }
-        if (pendingMessageSend != null) {
+        if (pendingMessages.hasPending()) {
             tvMsgStatus.setText("当前消息正在等待发送，请先撤回或等待完成。");
             return;
         }
@@ -1594,12 +1536,8 @@ public class MainActivity extends Activity {
     }
 
     private void onSendMessageClicked() {
-        if (pendingMessageSend != null) {
-            undoPendingMessage();
-            return;
-        }
-        if (messageSending) {
-            tvMsgStatus.setText("上一条消息还在发送，请稍候");
+        if (pendingMessages.hasPending()) {
+            pendingMessages.undo();
             return;
         }
         String to = AprsPacket.normalizeCallsign(etMsgTo.getText().toString());
@@ -1627,271 +1565,135 @@ public class MainActivity extends Activity {
         etMsgText.setText("");
         hideMsgWarning();
         final String messageId = newMessageId();
-        boolean delayed = cbMessageDelay.isChecked();
-        if (delayed) {
-            final String toSnapshot = to;
-            final String bodySnapshot = body;
-            final int seconds = currentMessageDelaySeconds();
-            pendingMessageTo = toSnapshot;
-            pendingMessageText = bodySnapshot;
-            pendingMessageId = messageId;
-            pendingMessageNetwork = useNetwork;
-            pendingMessageAudio = useAudio;
-            pendingMessageRemaining = seconds;
-            setMessageFieldsEnabled(false, "等待倒计时结束");
-            pendingMessageSend = () -> {
-                if (pendingMessageSend == null) {
-                    return;
-                }
-                String pendingTo = pendingMessageTo;
-                String pendingText = pendingMessageText;
-                String pendingId = pendingMessageId;
-                Runnable countdown = pendingMessageCountdown;
-                pendingMessageSend = null;
-                pendingMessageCountdown = null;
-                pendingMessageTo = null;
-                pendingMessageText = null;
-                pendingMessageId = null;
-                if (countdown != null) {
-                    main.removeCallbacks(countdown);
-                }
-                setMessageFieldsEnabled(true, "");
-                btnSendMessage.setText("发送");
-                setSendButtonWithdrawing(false);
-                sendMessageNow(pendingTo, pendingText,
-                        pendingMessageNetwork, pendingMessageAudio, pendingId);
-            };
-            pendingMessageCountdown = new Runnable() {
-                @Override
-                public void run() {
-                    if (pendingMessageSend == null) {
-                        return;
-                    }
-                    if (pendingMessageRemaining > 0) {
-                        pendingMessageRemaining--;
-                        updatePendingMessageUi();
-                        if (pendingMessageRemaining > 0) {
-                            main.postDelayed(this, 1000L);
-                        }
-                    }
-                }
-            };
-            updatePendingMessageUi();
-            main.postDelayed(pendingMessageSend, seconds * 1000L);
-            main.postDelayed(pendingMessageCountdown, 1000L);
+        if (cbMessageDelay.isChecked()) {
+            pendingMessages.start(to, body, messageId, useNetwork, useAudio,
+                    settingsBinder.currentMessageDelaySeconds());
         } else {
-            btnSendMessage.setText("发送");
-            setSendButtonWithdrawing(false);
             sendMessageNow(to, body, useNetwork, useAudio, messageId);
         }
     }
 
-    private void undoPendingMessage() {
-        if (pendingMessageSend == null) {
+    private void showRetryCountdown(int remainSeconds, int attempt, int total) {
+        if (tvMsgRetry == null) {
             return;
         }
-        main.removeCallbacks(pendingMessageSend);
-        main.removeCallbacks(pendingMessageCountdown);
-        pendingMessageSend = null;
-        pendingMessageCountdown = null;
-        String to = pendingMessageTo;
-        String body = pendingMessageText;
-        pendingMessageTo = null;
-        pendingMessageText = null;
-        pendingMessageId = null;
-        pendingMessageNetwork = false;
-        pendingMessageAudio = false;
-        setMessageFieldsEnabled(true, "");
+        int attempts = Math.max(1, total);
+        String text = "等待 " + Math.max(0, remainSeconds) + " 秒后重传("
+                + Math.max(1, Math.min(attempt, attempts)) + "/" + attempts + ")，点击取消";
+        SpannableString span = new SpannableString(text);
+        int start = text.indexOf("取消");
+        if (start >= 0) {
+            span.setSpan(new ForegroundColorSpan(getColor(R.color.link_blue)),
+                    start, start + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span.setSpan(new StyleSpan(Typeface.BOLD),
+                    start, start + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        tvMsgRetry.setTextColor(getColor(R.color.ink));
+        tvMsgRetry.setText(span);
+        tvMsgRetry.setVisibility(View.VISIBLE);
+    }
+
+    private void showRetryCancelled() {
+        if (tvMsgRetry == null) {
+            return;
+        }
+        tvMsgRetry.setText("重传被手动取消");
+        tvMsgRetry.setTextColor(getColor(R.color.amber));
+        tvMsgRetry.setVisibility(View.VISIBLE);
+    }
+
+    private void showRetryExhausted() {
+        if (tvMsgRetry == null) {
+            return;
+        }
+        tvMsgRetry.setText("重传次数耗尽");
+        tvMsgRetry.setTextColor(getColor(R.color.red));
+        tvMsgRetry.setVisibility(View.VISIBLE);
+    }
+
+    private void hideRetryCountdown() {
+        if (tvMsgRetry != null) {
+            tvMsgRetry.setVisibility(View.GONE);
+        }
+    }
+    private void applyVersionLabel() {
+        if (tvVersion == null) {
+            return;
+        }
+        String name;
+        try {
+            name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            name = "2.1.0";
+        }
+        tvVersion.setText("APRS 迷你信标 " + name + " · APRS Mini");
+    }
+    @Override
+    public void onComposingStateChanged(boolean pending, int remainingSeconds) {
+        if (pending) {
+            btnSendMessage.setText("撤回（" + remainingSeconds + "）");
+            setSendButtonWithdrawing(true);
+            setMessageFieldsEnabled(false, "等待倒计时结束");
+            tvMsgStatus.setText("等待发送；点“撤回”可取消。");
+        } else {
+            btnSendMessage.setText("发送");
+            setSendButtonWithdrawing(false);
+            setMessageFieldsEnabled(true, "");
+        }
+    }
+
+    @Override
+    public void onDispatch(String to, String body, boolean useNetwork, boolean useAudio,
+                           String messageId) {
+        sendMessageNow(to, body, useNetwork, useAudio, messageId);
+    }
+
+    @Override
+    public void onWithdrawn(String to, String body) {
         hideMsgWarning();
-        etMsgTo.setText(to == null ? "" : to);
-        etMsgText.setText(body == null ? "" : body);
-        btnSendMessage.setText("发送");
-        setSendButtonWithdrawing(false);
-        tvMsgStatus.setText("已撤回，未发送。");
+        etMsgTo.setText(to);
+        etMsgText.setText(body);
+    }
+
+    @Override
+    public void onStatus(String text) {
+        tvMsgStatus.setText(text);
+    }
+
+    @Override
+    public void onDraftRestored() {
+        Toast.makeText(this, "应用退出，已自动撤回发送", Toast.LENGTH_LONG).show();
     }
 
     private void sendMessageNow(String to, String body, boolean useNetwork,
                                 boolean useAudio, String messageId) {
-        if (messageSending) {
-            tvMsgStatus.setText("上一条消息还在发送，请稍候");
-            return;
+        Prefs.setLastMessage(p, to, body, messageId);
+        refreshLastMessageCard();
+        if (MessageRetryTracker.isWaiting()) {
+            tvMsgStatus.setText("上一条消息还在等待回执，这一条将接替它重发。");
         }
-        messageSending = true;
-        tvMsgStatus.setText("正在发送…");
-        io.execute(() -> {
-            MessageSender.Result result = MessageSender.send(this, to, body,
-                    useNetwork, useAudio, messageId);
-            main.post(() -> {
-                messageSending = false;
-                if (result.ok) {
-                    Prefs.setLastMessage(p, to, body, messageId);
-                    refreshLastMessageCard();
-                }
-                tvMsgStatus.setText(result.message);
-            });
-        });
+        MessageRetryTracker.submit(this, to, body, messageId, useNetwork, useAudio);
     }
 
     private void setupSettingsListeners() {
-        cbMessageDelay.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.MSG_DELAY_ENABLED, isChecked);
-                setMessageDelayFieldsEnabled(isChecked);
-            }
-        });
-        etMessageDelaySeconds.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    try {
-                        int value = Integer.parseInt(s.toString().trim());
-                        if (value >= 1) {
-                            Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(value));
-                        }
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-            }
-        });
-        etMessageDelaySeconds.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus && !suppress) {
-                int value = currentMessageDelaySeconds();
-                etMessageDelaySeconds.setText(String.valueOf(value));
-                Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(value));
-            }
-        });
-
-        cbSendAck.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.SEND_ACK_ENABLED, isChecked);
-            }
-        });
-        cbAutoReply.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.AUTO_REPLY_ENABLED, isChecked);
-                validateAutoReplyInput();
-            }
-        });
-        cbMsgNotify.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.MSG_NOTIFY_ENABLED, isChecked);
-            }
-        });
-        cbParseOnlyOwn.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.PARSE_ONLY_OWN_MESSAGES, isChecked);
-            }
-        });
-        etAutoReply.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    Prefs.put(p, Prefs.AUTO_REPLY_TEXT, s.toString());
-                    validateAutoReplyInput();
-                }
-            }
-        });
-        etAutoReplyDelay.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    try {
-                        int value = Integer.parseInt(s.toString().trim());
-                        if (value >= 0 && value <= 60) {
-                            Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
-                                    String.valueOf(value));
-                        }
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-            }
-        });
-        etAutoReplyDelay.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus && !suppress) {
-                normalizeAutoReplyDelayField();
-            }
-        });
-
-        cbUseNetwork.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (suppress) {
-                return;
-            }
-            if (!AprsPacket.isAudioCompatibleSsid(Prefs.ssidText(p))) {
-                if (!isChecked) {
-                    suppress = true;
-                    cbUseNetwork.setChecked(true);
-                    suppress = false;
-                }
-                return;
-            }
-            if (!cbUseNetwork.isChecked() && !cbUseAudio.isChecked()) {
-                suppress = true;
-                cbUseAudio.setChecked(true);
-                suppress = false;
-                Toast.makeText(this, "网络和音频至少保留一个，默认音频", Toast.LENGTH_SHORT).show();
-            }
-            updateAudioControls(cbUseAudio.isChecked());
-            persistUsage();
-            startReceiversIfNeeded();
-        });
-        cbUseAudio.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (suppress) {
-                return;
-            }
-            if (isChecked && !AprsPacket.isAudioCompatibleSsid(Prefs.ssidText(p))) {
-                suppress = true;
-                cbUseAudio.setChecked(false);
-                suppress = false;
-                Toast.makeText(this, "当前 SSID 仅支持网络方式，不能启用音频",
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (!cbUseNetwork.isChecked() && !cbUseAudio.isChecked()) {
-                suppress = true;
-                cbUseAudio.setChecked(true);
-                suppress = false;
-                Toast.makeText(this, "网络和音频至少保留一个，默认音频", Toast.LENGTH_SHORT).show();
-            }
-            updateAudioControls(cbUseAudio.isChecked());
-            if (cbUseAudio.isChecked() && cbAudioParse.isChecked()) {
-                ensureMicPermission(true);
-            }
-            persistUsage();
-            startReceiversIfNeeded();
-        });
-        cbAudioParse.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                if (!isChecked && igateActive()) {
-                    suppress = true;
-                    cbAudioParse.setChecked(true);
-                    suppress = false;
-                    Toast.makeText(this, "iGate 需要音频解析接收", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                Prefs.putBool(p, Prefs.AUDIO_PARSE, isChecked);
-                startReceiversIfNeeded();
-                if (isChecked && cbUseAudio.isChecked()) {
-                    ensureMicPermission(true);
-                }
-            }
-        });
+        settingsBinder.bind();
         cbIgate.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (suppress) {
                 return;
             }
             if (isChecked && !igateEligible()) {
-                suppress = true;
-                cbIgate.setChecked(false);
-                suppress = false;
+                withSuppress(() -> {
+                    cbIgate.setChecked(false);
+                });
                 updateIgateUi();
                 Toast.makeText(this, "iGate 需要 SSID=10、信号塔图标、网络开启、音频发送关闭",
                         Toast.LENGTH_LONG).show();
                 return;
             }
             if (isChecked && !Prefs.igateLegalConfirmed(p)) {
-                suppress = true;
-                cbIgate.setChecked(false);
-                suppress = false;
+                withSuppress(() -> {
+                    cbIgate.setChecked(false);
+                });
                 updateIgateUi();
                 showIgateLegalGateDialog();
                 return;
@@ -1933,149 +1735,9 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        etPreCarrier.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    Prefs.put(p, Prefs.PRE_CARRIER, s.toString().trim());
-                }
-            }
-        });
-        etPreCarrier.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus && !suppress) {
-                normalizePreCarrier();
-            }
-        });
         tvGpl.setOnClickListener(v -> showGplDialog());
         setupLegalNotice();
         setupIgateLegalNotice();
-        btnClearRecords.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("清空记录")
-                .setMessage("确定清空所有收信记录？此操作无法撤销。")
-                .setPositiveButton("清空", (d, which) -> {
-                    RecordStore.clear(this);
-                    refreshRecords();
-                    Toast.makeText(this, "收信记录已清空", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("取消", null)
-                .show());
-        btnSearchRecords.setOnClickListener(v -> showRecordsSearchDialog());
-        btnClearSearchRecords.setOnClickListener(v -> {
-            if (recordsSearchQuery.isEmpty()) {
-                Toast.makeText(this, "当前没有搜索条件", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            recordsSearchQuery = "";
-            refreshRecords(true);
-            Toast.makeText(this, "已清空搜索", Toast.LENGTH_SHORT).show();
-        });
-        View.OnClickListener recordsFilterListener = v -> refreshRecords(true);
-        cbRecordsAudio.setOnClickListener(recordsFilterListener);
-        cbRecordsNetwork.setOnClickListener(recordsFilterListener);
-        cbRecordsDirected.setOnClickListener(recordsFilterListener);
-        cbRecordsPosition.setOnClickListener(recordsFilterListener);
-        cbRecordsReceived.setOnClickListener(recordsFilterListener);
-        cbRecordsSent.setOnClickListener(recordsFilterListener);
-
-        InputFilter callsignFilter = (source, start, end, dest, dstart, dend) -> {
-            if (source == null) {
-                return null;
-            }
-            StringBuilder out = new StringBuilder();
-            for (int i = start; i < end; i++) {
-                char c = Character.toUpperCase(source.charAt(i));
-                if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
-                    out.append(c);
-                }
-            }
-            return out.toString();
-        };
-        etCallsign.setFilters(new InputFilter[]{
-                new InputFilter.LengthFilter(7), callsignFilter
-        });
-        etCallsign.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    Prefs.put(p, Prefs.CALLSIGN,
-                            s.toString().trim().toUpperCase(Locale.US));
-                    updateIdentityPreview();
-                }
-            }
-        });
-        etCallsign.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus && !suppress) {
-                String value = etCallsign.getText().toString().trim().toUpperCase(Locale.US);
-                Prefs.put(p, Prefs.CALLSIGN, value);
-                updateIdentityPreview();
-            }
-        });
-
-        btnSaveSsid.setOnClickListener(v -> saveSsidFromField());
-
-        btnIcon.setOnClickListener(v -> showIconPicker());
-        tvPathExamples.setOnClickListener(v -> showPathPresets());
-        tvSsidListLink.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("规范 SSID 列表")
-                .setMessage(Icons.ssidDialogText())
-                .setPositiveButton("关闭", null)
-                .show());
-
-        etServer.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    Prefs.put(p, Prefs.SERVER, s.toString().trim());
-                    tvTestStatus.setText("设置已修改，尚未测试。");
-                }
-            }
-        });
-        etPort.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    Prefs.put(p, Prefs.PORT, s.toString().trim());
-                    tvTestStatus.setText("设置已修改，尚未测试。");
-                }
-            }
-        });
-        btnTestServer.setOnClickListener(v -> testServer());
-        btnRestoreServer.setOnClickListener(v -> {
-            suppress = true;
-            etServer.setText(Prefs.DEF_SERVER);
-            etPort.setText(Prefs.DEF_PORT);
-            suppress = false;
-            Prefs.put(p, Prefs.SERVER, Prefs.DEF_SERVER);
-            Prefs.put(p, Prefs.PORT, Prefs.DEF_PORT);
-            tvTestStatus.setText("已恢复默认服务器，尚未测试。");
-            Toast.makeText(this, "已恢复默认服务器", Toast.LENGTH_SHORT).show();
-        });
-
-        cbFuzzy.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (suppress) {
-                return;
-            }
-            Prefs.putBool(p, Prefs.FUZZY, isChecked);
-            setFuzzyFieldsEnabled(isChecked);
-        });
-        etFuzzyRadius.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-                if (!suppress) {
-                    Prefs.put(p, Prefs.FUZZY_RADIUS, s.toString().trim());
-                }
-            }
-        });
-        etFuzzyRadius.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus && !suppress) {
-                normalizeFuzzyRadius();
-            }
-        });
-        cbOnlineAlt.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!suppress) {
-                Prefs.putBool(p, Prefs.ONLINE_ALT, isChecked);
-            }
-        });
 
         btnBatteryOpt.setOnClickListener(v -> requestIgnoreBatteryOptimizations());
         btnAppBattery.setOnClickListener(v -> openAppDetails());
@@ -2083,28 +1745,23 @@ public class MainActivity extends Activity {
         btnPrecise.setOnClickListener(v -> requestPreciseLocation());
         btnBackgroundLocation.setOnClickListener(v -> requestBackgroundFromSettings());
         btnNotification.setOnClickListener(v -> requestNotificationPermission(false));
+        if (btnStorage != null) {
+            btnStorage.setOnClickListener(v -> requestStoragePermission());
+        }
     }
 
-    private void persistUsage() {
+    @Override
+    public void persistUsage() {
         Prefs.putBool(p, Prefs.USE_NETWORK, cbUseNetwork.isChecked());
         Prefs.putBool(p, Prefs.USE_AUDIO, cbUseAudio.isChecked());
-    }
-
-    private void normalizePreCarrier() {
-        int value;
-        try {
-            value = Integer.parseInt(etPreCarrier.getText().toString().trim());
-        } catch (NumberFormatException e) {
-            value = 300;
+        if (!cbUseNetwork.isChecked()) {
+            // Only audio left: release the shared APRS-IS connection.
+            AprsIsSession.get(this).stop();
         }
-        value = Math.max(0, Math.min(900, value));
-        suppress = true;
-        etPreCarrier.setText(String.valueOf(value));
-        suppress = false;
-        Prefs.put(p, Prefs.PRE_CARRIER, String.valueOf(value));
     }
 
-    private void ensureMicPermission(boolean request) {
+    @Override
+    public void ensureMicPermission(boolean request) {
         if (!cbUseAudio.isChecked() || !cbAudioParse.isChecked()) {
             updateMicStatus();
             return;
@@ -2123,7 +1780,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void updateAudioControls(boolean audioEnabled) {
+    @Override
+    public void updateAudioControls(boolean audioEnabled) {
         if (audioPrecarrierBlock == null || audioParseBlock == null) {
             return;
         }
@@ -2137,12 +1795,63 @@ public class MainActivity extends Activity {
         etPreCarrier.setClickable(audioEnabled);
         cbAudioParse.setEnabled(receiveEnabled);
         levelMeter.setEnabled(receiveEnabled);
+        if (squelchController != null) {
+            squelchController.applyEnabled(receiveEnabled);
+        }
         tvLevelLabel.setTextColor(getColor(receiveEnabled ? R.color.ink : R.color.muted));
         cbAudioParse.setTextColor(getColor(receiveEnabled ? R.color.ink : R.color.muted));
         if (!audioEnabled) {
             etPreCarrier.clearFocus();
         }
         updateMicStatus();
+    }
+
+    /**
+     * Runs a programmatic UI update with the write-back guard raised.
+     * try/finally keeps a throwing statement from leaving the guard stuck.
+     */
+    @Override
+    public void withSuppress(Runnable body) {
+        boolean previous = suppress;
+        suppress = true;
+        try {
+            body.run();
+        } finally {
+            suppress = previous;
+        }
+    }
+
+    @Override
+    public boolean isSuppressed() {
+        return suppress;
+    }
+
+    private void setupSquelchControls() {
+        if (levelMeter == null) {
+            return;
+        }
+        levelMeter.setThreshold(Prefs.squelch(p));
+        levelMeter.setOnThresholdChangedListener(value -> {
+            Prefs.setSquelch(p, value);
+            updateSquelchSummary();
+        });
+        if (btnResetSquelch != null) {
+            btnResetSquelch.setOnClickListener(v -> {
+                levelMeter.setThreshold(LevelMeterView.DECODE_THRESHOLD);
+                Prefs.setSquelch(p, LevelMeterView.DECODE_THRESHOLD);
+                updateSquelchSummary();
+                Toast.makeText(this, "解析阈值已重置", Toast.LENGTH_SHORT).show();
+            });
+        }
+        updateSquelchSummary();
+    }
+
+    private void updateSquelchSummary() {
+        if (tvLevelLabel == null || levelMeter == null) {
+            return;
+        }
+        tvLevelLabel.setText("麦克风电平（仅音频接收解析） · 阈值 "
+                + Math.round(levelMeter.getThreshold() * 100) + "%");
     }
 
     private void updateMicStatus() {
@@ -2172,7 +1881,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startReceiversIfNeeded() {
+    @Override
+    public void startReceiversIfNeeded() {
         boolean igateOn = igateActive();
         boolean audioReceiveWanted = cbAudioParse.isChecked()
                 && (cbUseAudio.isChecked() || igateOn);
@@ -2214,7 +1924,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void onRecord(RecordEntry entry) {
                         if (currentPage == PAGE_RECORDS) {
-                            refreshRecords();
+                            recordsController.refreshRecords();
                         }
                     }
 
@@ -2280,460 +1990,6 @@ public class MainActivity extends Activity {
         if (tvNetworkStatus != null) {
             tvNetworkStatus.setText("网络接收已停止。");
         }
-    }
-
-    private void showRecordsSearchDialog() {
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setText(recordsSearchQuery);
-        input.setSelection(input.getText().length());
-        input.setHint("输入任意文本");
-        input.setPadding(dp(20), dp(8), dp(20), dp(8));
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("搜索记录")
-                .setView(input)
-                .setPositiveButton("搜索", (d, which) -> {
-                    recordsSearchQuery = input.getText().toString().trim();
-                    refreshRecords(true);
-                })
-                .setNeutralButton("清除", (d, which) -> {
-                    recordsSearchQuery = "";
-                    refreshRecords(true);
-                })
-                .setNegativeButton("取消", null)
-                .create();
-        dialog.setOnShowListener(d -> input.postDelayed(() -> {
-            input.requestFocus();
-            InputMethodManager imm = (InputMethodManager)
-                    getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-            }
-        }, 100));
-        dialog.show();
-    }
-
-    private boolean recordMatchesDisplay(RecordEntry entry,
-                                         RecordFilterSnapshot snapshot) {
-        String transport = entry.transport == null
-                ? "" : entry.transport.toLowerCase(Locale.US);
-        String type = entry.type == null ? "" : entry.type;
-        boolean audio = transport.contains("音频") || transport.contains("audio");
-        boolean network = transport.contains("网络") || transport.contains("network");
-        boolean directed = type.contains("定向");
-        boolean position = entry.hasPosition || type.contains("位置");
-        return (snapshot.audio && audio)
-                || (snapshot.network && network)
-                || (snapshot.directed && directed)
-                || (snapshot.position && position);
-    }
-
-    private String recordSearchText(RecordEntry entry) {
-        StringBuilder b = new StringBuilder();
-        b.append(entry.transport).append(' ')
-                .append(entry.type).append(' ')
-                .append(entry.from).append(' ')
-                .append(entry.to).append(' ')
-                .append(entry.comment).append(' ')
-                .append(entry.message).append(' ')
-                .append(entry.raw);
-        if (entry.time > 0) {
-            b.append(' ').append(new SimpleDateFormat(
-                    "MM-dd HH:mm:ss", Locale.CHINA).format(new Date(entry.time)));
-        }
-        if (entry.hasPosition) {
-            b.append(' ').append(String.format(Locale.US, "%.6f %.6f",
-                    entry.lat, entry.lon));
-        }
-        return b.toString().toLowerCase(Locale.US);
-    }
-
-    private void updateRecordsFilterStatus(int shown, int total) {
-        if (recordsFilterStatus == null) {
-            return;
-        }
-        StringBuilder selected = new StringBuilder();
-        if (cbRecordsAudio.isChecked()) {
-            selected.append("音频");
-        }
-        if (cbRecordsNetwork.isChecked()) {
-            if (selected.length() > 0) selected.append('、');
-            selected.append("网络");
-        }
-        if (cbRecordsDirected.isChecked()) {
-            if (selected.length() > 0) selected.append('、');
-            selected.append("定向消息");
-        }
-        if (cbRecordsPosition.isChecked()) {
-            if (selected.length() > 0) selected.append('、');
-            selected.append("位置");
-        }
-        if (cbRecordsReceived.isChecked()) {
-            if (selected.length() > 0) selected.append('、');
-            selected.append("收取");
-        }
-        if (cbRecordsSent.isChecked()) {
-            if (selected.length() > 0) selected.append('、');
-            selected.append("发送");
-        }
-        String prefix;
-        if (selected.length() == 0) {
-            prefix = "显示：未选择内容";
-        } else if (cbRecordsAudio.isChecked() && cbRecordsNetwork.isChecked()
-                && cbRecordsDirected.isChecked() && cbRecordsPosition.isChecked()
-                && cbRecordsReceived.isChecked() && cbRecordsSent.isChecked()) {
-            prefix = "显示：全部内容";
-        } else {
-            prefix = "显示：" + selected;
-        }
-        StringBuilder status = new StringBuilder(prefix);
-        if (!recordsSearchQuery.isEmpty()) {
-            status.append(" · 搜索：").append(recordsSearchQuery);
-        }
-        status.append(" · ").append(shown).append('/').append(total).append(" 条");
-        recordsFilterStatus.setText(status.toString());
-    }
-
-    private static final class RecordFilterSnapshot {
-        final boolean audio;
-        final boolean network;
-        final boolean directed;
-        final boolean position;
-        final boolean received;
-        final boolean sent;
-        final String query;
-        final String ownSource;
-        final int inkColor;
-        final int mutedColor;
-        final int greenColor;
-        final int amberColor;
-
-        RecordFilterSnapshot(boolean audio, boolean network, boolean directed,
-                             boolean position, boolean received, boolean sent,
-                             String query, String ownSource,
-                             int inkColor, int mutedColor,
-                             int greenColor, int amberColor) {
-            this.audio = audio;
-            this.network = network;
-            this.directed = directed;
-            this.position = position;
-            this.received = received;
-            this.sent = sent;
-            this.query = query;
-            this.ownSource = ownSource;
-            this.inkColor = inkColor;
-            this.mutedColor = mutedColor;
-            this.greenColor = greenColor;
-            this.amberColor = amberColor;
-        }
-
-        boolean anySelected() {
-            return audio || network || directed || position;
-        }
-
-        boolean anyDirection() {
-            return received || sent;
-        }
-    }
-
-    private static final class RecordRenderResult {
-        static final int MODE_EMPTY_ALL = 0;
-        static final int MODE_NO_CONTENT = 1;
-        static final int MODE_NO_DIRECTION = 2;
-        static final int MODE_NO_MATCH = 3;
-        static final int MODE_DATA = 4;
-
-        final int mode;
-        final java.util.List<RecordEntry> entries;
-        final int total;
-
-        RecordRenderResult(int mode, java.util.List<RecordEntry> entries, int total) {
-            this.mode = mode;
-            this.entries = entries;
-            this.total = total;
-        }
-
-        int shown() {
-            return entries == null ? 0 : entries.size();
-        }
-    }
-
-    /**
-     * Shows the records page immediately with a loading line, then loads,
-     * filters and lays out the records on one low-priority worker.  The UI
-     * thread is never asked to parse the JSON or build the long Spannable.
-     */
-    private void refreshRecords() {
-        refreshRecords(false);
-    }
-
-    private void refreshRecords(boolean resetScroll) {
-        if (recordsContainer == null || currentPage != PAGE_RECORDS) {
-            return;
-        }
-        recordsResetScrollOnApply = resetScroll;
-        final int generation = ++recordsGeneration;
-        if (recordsTask != null) {
-            recordsTask.cancel(true);
-        }
-        if (recordsRendered == 0 || recordsContainer.getText().length() == 0) {
-            recordsContainer.setTextColor(getColor(R.color.muted));
-            recordsContainer.setText("正在加载记录…");
-        }
-        recordsFiltered.clear();
-        recordStartOffsets.clear();
-        recordsRendered = 0;
-        recordsUserScrolled = false;
-        if (recordsFilterStatus != null) {
-            recordsFilterStatus.setText("正在加载记录…");
-        }
-        final RecordFilterSnapshot snapshot = new RecordFilterSnapshot(
-                cbRecordsAudio.isChecked(),
-                cbRecordsNetwork.isChecked(),
-                cbRecordsDirected.isChecked(),
-                cbRecordsPosition.isChecked(),
-                cbRecordsReceived.isChecked(),
-                cbRecordsSent.isChecked(),
-                recordsSearchQuery.trim().toLowerCase(Locale.US),
-                AprsPacket.normalizeCallsign(
-                        AprsPacket.source(Prefs.callsign(p), Prefs.ssidText(p))),
-                getColor(R.color.ink),
-                getColor(R.color.muted),
-                getColor(R.color.green),
-                getColor(R.color.amber));
-        recordsSnapshot = snapshot;
-        recordsTask = recordsExecutor.submit(() -> {
-            RecordRenderResult result = loadRecordsForDisplay(snapshot, generation);
-            if (result == null) {
-                return;
-            }
-            runOnUiThread(() -> applyRecordsResult(result, generation));
-        });
-    }
-
-    private RecordRenderResult loadRecordsForDisplay(RecordFilterSnapshot snapshot,
-                                                      int generation) {
-        java.util.List<RecordEntry> all = RecordStore.load(this);
-        if (Thread.currentThread().isInterrupted() || generation != recordsGeneration) {
-            return null;
-        }
-        java.util.List<RecordEntry> list = new java.util.ArrayList<>();
-        if (snapshot.anySelected() && snapshot.anyDirection()) {
-            int index = 0;
-            for (RecordEntry entry : all) {
-                if ((index++ & 15) == 0) {
-                    Thread.yield();
-                    if (Thread.currentThread().isInterrupted()
-                            || generation != recordsGeneration) {
-                        return null;
-                    }
-                }
-                boolean own = !snapshot.ownSource.isEmpty()
-                        && snapshot.ownSource.equals(
-                        AprsPacket.normalizeCallsign(entry.from));
-                if (own && !snapshot.sent) {
-                    continue;
-                }
-                if (!own && !snapshot.received) {
-                    continue;
-                }
-                if (!recordMatchesDisplay(entry, snapshot)) {
-                    continue;
-                }
-                if (!snapshot.query.isEmpty()
-                        && !recordSearchText(entry).contains(snapshot.query)) {
-                    continue;
-                }
-                list.add(entry);
-            }
-        }
-        if (all.isEmpty()) {
-            return new RecordRenderResult(RecordRenderResult.MODE_EMPTY_ALL,
-                    java.util.Collections.emptyList(), 0);
-        }
-        if (!snapshot.anySelected()) {
-            return new RecordRenderResult(RecordRenderResult.MODE_NO_CONTENT,
-                    java.util.Collections.emptyList(), all.size());
-        }
-        if (!snapshot.anyDirection()) {
-            return new RecordRenderResult(RecordRenderResult.MODE_NO_DIRECTION,
-                    java.util.Collections.emptyList(), all.size());
-        }
-        if (list.isEmpty()) {
-            return new RecordRenderResult(RecordRenderResult.MODE_NO_MATCH,
-                    java.util.Collections.emptyList(), all.size());
-        }
-        return new RecordRenderResult(RecordRenderResult.MODE_DATA,
-                list, all.size());
-    }
-
-    private void applyRecordsResult(RecordRenderResult result, int generation) {
-        if (generation != recordsGeneration || currentPage != PAGE_RECORDS
-                || isFinishing() || isDestroyed()) {
-            return;
-        }
-        int targetScroll = recordsResetScrollOnApply || recordsScrollView == null
-                ? 0 : recordsScrollView.getScrollY();
-        recordsFiltered.clear();
-        if (result.entries != null) {
-            recordsFiltered.addAll(result.entries);
-        }
-        recordStartOffsets.clear();
-        recordsRendered = 0;
-        recordsUserScrolled = false;
-        updateRecordsFilterStatus(result.shown(), result.total);
-        if (result.mode == RecordRenderResult.MODE_EMPTY_ALL) {
-            recordsContainer.setTextColor(getColor(R.color.muted));
-            recordsContainer.setText("暂无记录。音频收到并解析成功的 APRS 信号，或网络收到发给本机呼号-SSID 的定向消息，会显示在这里。");
-            restoreRecordsScroll(targetScroll);
-            return;
-        }
-        if (result.mode == RecordRenderResult.MODE_NO_CONTENT) {
-            recordsContainer.setTextColor(getColor(R.color.muted));
-            recordsContainer.setText("四个内容选项都未勾选，记录已隐藏。勾选音频、网络、定向消息或位置后再查看。");
-            restoreRecordsScroll(targetScroll);
-            return;
-        }
-        if (result.mode == RecordRenderResult.MODE_NO_DIRECTION) {
-            recordsContainer.setTextColor(getColor(R.color.muted));
-            recordsContainer.setText("收取和发送都未勾选，记录已隐藏。勾选后再查看。");
-            restoreRecordsScroll(targetScroll);
-            return;
-        }
-        if (result.mode == RecordRenderResult.MODE_NO_MATCH) {
-            recordsContainer.setTextColor(getColor(R.color.muted));
-            recordsContainer.setText("没有符合当前搜索或显示条件的记录。");
-            restoreRecordsScroll(targetScroll);
-            return;
-        }
-        recordsContainer.setTextColor(getColor(R.color.ink));
-        recordsContainer.setText("");
-        recordsContainer.setMovementMethod(LinkMovementMethod.getInstance());
-        appendRecordBatch();
-        restoreRecordsScroll(targetScroll);
-    }
-
-    private void restoreRecordsScroll(int targetY) {
-        if (recordsScrollView == null) {
-            return;
-        }
-        recordsScrollView.post(() -> {
-            int max = 0;
-            if (recordsScrollView.getChildCount() > 0) {
-                max = Math.max(0, recordsScrollView.getChildAt(0).getHeight()
-                        - recordsScrollView.getHeight());
-            }
-            recordsScrollView.scrollTo(0, Math.max(0, Math.min(targetY, max)));
-        });
-    }
-
-    private void appendRecordBatch() {
-        if (recordsSnapshot == null || recordsRendered >= recordsFiltered.size()) {
-            return;
-        }
-        int start = recordsRendered;
-        int end = Math.min(start + 20, recordsFiltered.size());
-        int base = recordsContainer.length();
-        java.util.List<Integer> localStarts = new java.util.ArrayList<>();
-        SpannableStringBuilder block = buildRecordsBlock(start, end, localStarts);
-        for (int i = 0; i < localStarts.size(); i++) {
-            recordStartOffsets.add(base + localStarts.get(i));
-        }
-        recordsContainer.append(block);
-        recordsRendered = end;
-    }
-
-    private SpannableStringBuilder buildRecordsBlock(int start, int end,
-                                                      java.util.List<Integer> localStarts) {
-        SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA);
-        SpannableStringBuilder text = new SpannableStringBuilder();
-        for (int i = start; i < end; i++) {
-            RecordEntry entry = recordsFiltered.get(i);
-            final String replyTo = AprsPacket.normalizeCallsign(entry.from);
-            boolean own = !recordsSnapshot.ownSource.isEmpty()
-                    && recordsSnapshot.ownSource.equals(
-                    AprsPacket.normalizeCallsign(entry.from));
-            int itemStart = text.length();
-            localStarts.add(itemStart);
-            text.append(entry.transport).append(" · ").append(entry.type)
-                    .append(" · ").append(fmt.format(new Date(entry.time)));
-            text.setSpan(new ForegroundColorSpan(own
-                            ? recordsSnapshot.amberColor : recordsSnapshot.greenColor),
-                    itemStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new StyleSpan(android.graphics.Typeface.BOLD),
-                    itemStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.append("\n发信：").append(entry.from);
-            if (entry.to != null && !entry.to.isEmpty()) {
-                text.append("   收信：").append(entry.to);
-            }
-            if (entry.hasPosition) {
-                text.append("\n位置：")
-                        .append(String.format(Locale.US, "%.6f, %.6f",
-                                entry.lat, entry.lon));
-            }
-            if (entry.comment != null && !entry.comment.isEmpty()) {
-                text.append("\n备注：").append(entry.comment);
-            }
-            if (entry.message != null && !entry.message.isEmpty()) {
-                text.append("\n消息：").append(entry.message);
-            }
-            if (entry.raw != null && !entry.raw.isEmpty()) {
-                text.append("\n原始：").append(entry.raw);
-            }
-            text.append("\n\n");
-            text.setSpan(new ClickableSpan() {
-                @Override
-                public void onClick(View widget) {
-                    openSendTo(replyTo);
-                }
-
-                @Override
-                public void updateDrawState(TextPaint ds) {
-                    ds.setUnderlineText(false);
-                }
-            }, itemStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        return text;
-    }
-
-    private void maybeLoadMoreRecords() {
-        if (!recordsUserScrolled || recordsScrollView == null
-                || recordsContainer == null || recordsSnapshot == null
-                || recordsRendered >= recordsFiltered.size()) {
-            return;
-        }
-        Layout layout = recordsContainer.getLayout();
-        if (layout == null) {
-            return;
-        }
-        int bottom = recordsScrollView.getScrollY() + recordsScrollView.getHeight()
-                - recordsScrollView.getPaddingBottom();
-        int line = layout.getLineForVertical(Math.max(0, bottom));
-        int charOffset = layout.getLineStart(line);
-        int index = findRecordIndex(recordStartOffsets, charOffset);
-        if (index < 0) {
-            return;
-        }
-        int remainingInLoadedPage = recordsRendered - (index + 1);
-        if (remainingInLoadedPage <= 10) {
-            appendRecordBatch();
-        }
-    }
-
-    private int findRecordIndex(java.util.List<Integer> starts, int charOffset) {
-        int low = 0;
-        int high = starts.size() - 1;
-        int answer = -1;
-        while (low <= high) {
-            int mid = (low + high) >>> 1;
-            if (starts.get(mid) <= charOffset) {
-                answer = mid;
-                low = mid + 1;
-            } else {
-                high = mid - 1;
-            }
-        }
-        return answer;
     }
 
     private int dp(int value) {
@@ -2932,9 +2188,9 @@ public class MainActivity extends Activity {
             }
             Prefs.putBool(p, Prefs.IGATE_LEGAL_CONFIRMED, true);
             dialog.dismiss();
-            suppress = true;
-            cbIgate.setChecked(true);
-            suppress = false;
+            withSuppress(() -> {
+                cbIgate.setChecked(true);
+            });
             enableIgateNow();
         });
     }
@@ -3243,32 +2499,32 @@ public class MainActivity extends Activity {
         String latDms = AprsPacket.formatLatDms(fix.lat);
         String speedText = fix.hasSpeed() ? formatSpeedKmh(fix.speedMps) : "";
         String courseText = fix.hasBearing() ? formatCourse(fix.bearing) : "";
-        suppress = true;
-        Prefs.put(p, Prefs.LON_TEXT, lonDms);
-        Prefs.put(p, Prefs.LAT_TEXT, latDms);
-        Prefs.putBool(p, Prefs.POS_MANUAL, false);
-        etLon.setText(lonDms);
-        etLat.setText(latDms);
-        if (wantAltitude) {
-            String alt = formatAltitude(Math.max(0, fix.altitude));
-            Prefs.put(p, Prefs.ALT, alt);
-            Prefs.putBool(p, Prefs.ALT_MANUAL, false);
-            etAlt.setText(alt);
-        }
-        if (wantMotion) {
-            Prefs.put(p, Prefs.SPEED_TEXT, speedText);
-            Prefs.put(p, Prefs.COURSE_TEXT, courseText);
-            Prefs.putBool(p, Prefs.SPEED_MANUAL, false);
-            Prefs.putBool(p, Prefs.COURSE_MANUAL, false);
-            etSpeed.setText(speedText);
-            etCourse.setText(courseText);
-        }
-        etLon.clearFocus();
-        etLat.clearFocus();
-        etAlt.clearFocus();
-        etSpeed.clearFocus();
-        etCourse.clearFocus();
-        suppress = false;
+        withSuppress(() -> {
+            Prefs.put(p, Prefs.LON_TEXT, lonDms);
+            Prefs.put(p, Prefs.LAT_TEXT, latDms);
+            Prefs.putBool(p, Prefs.POS_MANUAL, false);
+            etLon.setText(lonDms);
+            etLat.setText(latDms);
+            if (wantAltitude) {
+                String alt = formatAltitude(Math.max(0, fix.altitude));
+                Prefs.put(p, Prefs.ALT, alt);
+                Prefs.putBool(p, Prefs.ALT_MANUAL, false);
+                etAlt.setText(alt);
+            }
+            if (wantMotion) {
+                Prefs.put(p, Prefs.SPEED_TEXT, speedText);
+                Prefs.put(p, Prefs.COURSE_TEXT, courseText);
+                Prefs.putBool(p, Prefs.SPEED_MANUAL, false);
+                Prefs.putBool(p, Prefs.COURSE_MANUAL, false);
+                etSpeed.setText(speedText);
+                etCourse.setText(courseText);
+            }
+            etLon.clearFocus();
+            etLat.clearFocus();
+            etAlt.clearFocus();
+            etSpeed.clearFocus();
+            etCourse.clearFocus();
+        });
         updateHomeBadges();
         updateMessageCount();
         startLiveMotionIfNeeded();
@@ -3308,9 +2564,9 @@ public class MainActivity extends Activity {
                     if (online != null && !Prefs.altManual(p)) {
                         String alt = formatAltitude(Math.max(0, online));
                         Prefs.put(p, Prefs.ALT, alt);
-                        suppress = true;
-                        etAlt.setText(alt);
-                        suppress = false;
+                        withSuppress(() -> {
+                            etAlt.setText(alt);
+                        });
                         tvStatus.setText(finalMsg + "，海拔 " + alt + " m（在线）\n"
                                 + "已按勾选项更新自动字段。");
                         Toast.makeText(MainActivity.this, "在线海拔：" + alt + " m",
@@ -3533,9 +2789,10 @@ public class MainActivity extends Activity {
         if (value == Integer.MIN_VALUE) {
             value = 0;
         }
-        suppress = true;
-        tvCompassOffset.setText(formatCompassOffset(value));
-        suppress = false;
+        final int finalValue = value;
+        withSuppress(() -> {
+            tvCompassOffset.setText(formatCompassOffset(finalValue));
+        });
         persistCompassOffsetFromText();
     }
 
@@ -3557,9 +2814,10 @@ public class MainActivity extends Activity {
         if (display == Integer.MIN_VALUE) {
             display = 0;
         }
-        suppress = true;
-        tvCompassOffset.setText(formatCompassOffset(display));
-        suppress = false;
+        final int finalDisplay = display;
+        withSuppress(() -> {
+            tvCompassOffset.setText(formatCompassOffset(finalDisplay));
+        });
         setCompassResetState(hasOffset && display != 0);
     }
 
@@ -3595,35 +2853,35 @@ public class MainActivity extends Activity {
         if (suppress) {
             return;
         }
-        suppress = true;
-        if (!etLon.hasFocus()) {
-            etLon.setText(Prefs.lonText(p));
-        }
-        if (!etLat.hasFocus()) {
-            etLat.setText(Prefs.latText(p));
-        }
-        if (!etAlt.hasFocus()) {
-            etAlt.setText(Prefs.alt(p));
-        }
-        if (!etSpeed.hasFocus()) {
-            etSpeed.setText(Prefs.speedText(p));
-        }
-        if (!etCourse.hasFocus()) {
-            etCourse.setText(Prefs.courseText(p));
-        }
-        if (!etDest.hasFocus()) {
-            etDest.setText(Prefs.destination(p));
-        }
-        if (!etPath.hasFocus()) {
-            etPath.setText(Prefs.path(p));
-        }
-        cbQAuto.setChecked(Prefs.qAuto(p));
-        updateQConstructLabel();
-        setQFieldsEnabled(Prefs.qAuto(p));
-        if (!etComment.hasFocus()) {
-            etComment.setText(Prefs.comment(p));
-        }
-        suppress = false;
+        withSuppress(() -> {
+            if (!etLon.hasFocus()) {
+                etLon.setText(Prefs.lonText(p));
+            }
+            if (!etLat.hasFocus()) {
+                etLat.setText(Prefs.latText(p));
+            }
+            if (!etAlt.hasFocus()) {
+                etAlt.setText(Prefs.alt(p));
+            }
+            if (!etSpeed.hasFocus()) {
+                etSpeed.setText(Prefs.speedText(p));
+            }
+            if (!etCourse.hasFocus()) {
+                etCourse.setText(Prefs.courseText(p));
+            }
+            if (!etDest.hasFocus()) {
+                etDest.setText(Prefs.destination(p));
+            }
+            if (!etPath.hasFocus()) {
+                etPath.setText(Prefs.path(p));
+            }
+            cbQAuto.setChecked(Prefs.qAuto(p));
+            updateQConstructLabel();
+            setQFieldsEnabled(Prefs.qAuto(p));
+            if (!etComment.hasFocus()) {
+                etComment.setText(Prefs.comment(p));
+            }
+        });
         updateHomeBadges();
         refreshCompassOffsetUi();
         updateMessageCount();
@@ -3693,36 +2951,6 @@ public class MainActivity extends Activity {
         Prefs.put(p, Prefs.THRESHOLD, etMoveThreshold.getText().toString().trim());
     }
 
-    private void saveSettingsFields() {
-        if (p == null) {
-            return;
-        }
-        Prefs.put(p, Prefs.CALLSIGN,
-                etCallsign.getText().toString().trim().toUpperCase(Locale.US));
-        Prefs.put(p, Prefs.SERVER, etServer.getText().toString().trim());
-        Prefs.put(p, Prefs.PORT, etPort.getText().toString().trim());
-        Prefs.putBool(p, Prefs.FUZZY, cbFuzzy.isChecked());
-        Prefs.put(p, Prefs.FUZZY_RADIUS, etFuzzyRadius.getText().toString().trim());
-        Prefs.putBool(p, Prefs.ONLINE_ALT, cbOnlineAlt.isChecked());
-        Prefs.putBool(p, Prefs.AUDIO_PARSE, cbAudioParse.isChecked());
-        Prefs.putBool(p, Prefs.MSG_DELAY_ENABLED, cbMessageDelay.isChecked());
-        int delay = currentMessageDelaySeconds();
-        Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(delay));
-        Prefs.putBool(p, Prefs.SEND_ACK_ENABLED, cbSendAck.isChecked());
-        Prefs.putBool(p, Prefs.AUTO_REPLY_ENABLED, cbAutoReply.isChecked());
-        Prefs.putBool(p, Prefs.MSG_NOTIFY_ENABLED, cbMsgNotify.isChecked());
-        Prefs.putBool(p, Prefs.PARSE_ONLY_OWN_MESSAGES, cbParseOnlyOwn.isChecked());
-        Prefs.putBool(p, Prefs.IGATE_ENABLED, cbIgate.isChecked());
-        Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS,
-                String.valueOf(currentIgateCooldownSeconds()));
-        Prefs.put(p, Prefs.IGATE_COMMENT, etIgateComment.getText().toString());
-        Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
-        Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
-                String.valueOf(currentAutoReplyDelaySeconds()));
-        persistUsage();
-        Prefs.put(p, Prefs.PRE_CARRIER, etPreCarrier.getText().toString().trim());
-    }
-
     private void setReduceFieldsEnabled(boolean enabled) {
         etSkipCount.setEnabled(enabled);
         etMoveThreshold.setEnabled(enabled);
@@ -3731,7 +2959,8 @@ public class MainActivity extends Activity {
         etMoveThreshold.setTextColor(color);
     }
 
-    private void setFuzzyFieldsEnabled(boolean enabled) {
+    @Override
+    public void setFuzzyFieldsEnabled(boolean enabled) {
         etFuzzyRadius.setEnabled(enabled);
         etFuzzyRadius.setTextColor(getColor(enabled ? R.color.ink : R.color.muted));
     }
@@ -3786,40 +3015,20 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void normalizeFuzzyRadius() {
-        String raw = etFuzzyRadius.getText().toString().trim();
-        int value;
-        try {
-            value = Integer.parseInt(raw);
-        } catch (NumberFormatException e) {
-            value = 500;
-        }
-        if (value < 1) {
-            value = 1;
-        }
-        if (value > 100000) {
-            value = 100000;
-        }
-        suppress = true;
-        etFuzzyRadius.setText(String.valueOf(value));
-        suppress = false;
-        Prefs.put(p, Prefs.FUZZY_RADIUS, String.valueOf(value));
-    }
-
     private void confirmRestorePath() {
         new AlertDialog.Builder(this)
                 .setTitle("恢复默认目标与路径？")
                 .setMessage("目标将恢复为 RSMINI，路径恢复为 TCPIP*，q 构造恢复自动。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("恢复", (dialog, which) -> {
-                    suppress = true;
-                    etDest.setText(Prefs.DEF_DESTINATION);
-                    etPath.setText(Prefs.DEF_PATH);
-                    cbQAuto.setChecked(true);
-                    setQFieldsEnabled(true);
-                    Prefs.put(p, Prefs.Q_CONSTRUCT, "qAC");
-                    updateQConstructLabel();
-                    suppress = false;
+                    withSuppress(() -> {
+                        etDest.setText(Prefs.DEF_DESTINATION);
+                        etPath.setText(Prefs.DEF_PATH);
+                        cbQAuto.setChecked(true);
+                        setQFieldsEnabled(true);
+                        Prefs.put(p, Prefs.Q_CONSTRUCT, "qAC");
+                        updateQConstructLabel();
+                    });
                     Prefs.put(p, Prefs.DESTINATION, Prefs.DEF_DESTINATION);
                     Prefs.put(p, Prefs.PATH, Prefs.DEF_PATH);
                     Prefs.putBool(p, Prefs.Q_AUTO, true);
@@ -3954,7 +3163,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void updateGeoidCalibrationAvailability() {
+    @Override
+    public void updateGeoidCalibrationAvailability() {
         if (cbAutoGeoid == null || etGeoidCalibration == null
                 || btnGeoidCalibrate == null || tvGeoidCalibrationHelp == null) {
             return;
@@ -4239,6 +3449,7 @@ public class MainActivity extends Activity {
             tvStatus.setText("尚未发送。首次使用请先在“设置”中填写呼号。");
             tvStatus.setTextColor(getColor(R.color.muted));
         }
+        applyVersionLabel();
     }
 
     private String currentSsidText() {
@@ -4264,33 +3475,34 @@ public class MainActivity extends Activity {
         cbUseNetwork.setFocusable(!locked);
     }
 
-    private void applySsidConstraints() {
+    @Override
+    public void applySsidConstraints() {
         String ssid = Prefs.ssidText(p);
         boolean audioCompatible = AprsPacket.isAudioCompatibleSsid(ssid);
-        boolean previousSuppress = suppress;
-        suppress = true;
-        if (!audioCompatible) {
-            cbUseAudio.setChecked(false);
-            cbUseNetwork.setChecked(true);
-            Prefs.putBool(p, Prefs.USE_AUDIO, false);
-            Prefs.putBool(p, Prefs.USE_NETWORK, true);
-            setAudioOptionAvailable(false);
-            setNetworkOptionLocked(true);
-            updateAudioControls(false);
-            tvSsidNote.setText(ssid.isEmpty()
-                    ? "空 SSID 表示不带SSID，仅显示呼号，仅支持网络方式；已自动关闭音频并开启网络。"
-                    : "字母或非 0–15 的 SSID 仅支持网络方式；已自动关闭音频并开启网络。");
-            tvSsidNote.setTextColor(getColor(R.color.amber));
-        } else {
-            setAudioOptionAvailable(true);
-            setNetworkOptionLocked(false);
-            tvSsidNote.setText(SSID_NOTE_DEFAULT);
-            tvSsidNote.setTextColor(getColor(R.color.muted));
-        }
-        suppress = previousSuppress;
+        withSuppress(() -> {
+            if (!audioCompatible) {
+                cbUseAudio.setChecked(false);
+                cbUseNetwork.setChecked(true);
+                Prefs.putBool(p, Prefs.USE_AUDIO, false);
+                Prefs.putBool(p, Prefs.USE_NETWORK, true);
+                setAudioOptionAvailable(false);
+                setNetworkOptionLocked(true);
+                updateAudioControls(false);
+                tvSsidNote.setText(ssid.isEmpty()
+                        ? "空 SSID 表示不带SSID，仅显示呼号，仅支持网络方式；已自动关闭音频并开启网络。"
+                        : "字母或非 0–15 的 SSID 仅支持网络方式；已自动关闭音频并开启网络。");
+                tvSsidNote.setTextColor(getColor(R.color.amber));
+            } else {
+                setAudioOptionAvailable(true);
+                setNetworkOptionLocked(false);
+                tvSsidNote.setText(SSID_NOTE_DEFAULT);
+                tvSsidNote.setTextColor(getColor(R.color.muted));
+            }
+        });
     }
 
-    private void saveSsidFromField() {
+    @Override
+    public void saveSsidFromField() {
         if (igateActive()) {
             Toast.makeText(this, "iGate 启用时不能修改 SSID", Toast.LENGTH_SHORT).show();
             return;
@@ -4344,7 +3556,8 @@ public class MainActivity extends Activity {
                 AprsPacket.source(callsign, ssid));
     }
 
-    private void updateIdentityPreview() {
+    @Override
+    public void updateIdentityPreview() {
         String callsign = AprsPacket.normalizeCallsign(etCallsign.getText().toString());
         String dest = AprsPacket.normalizeDestination(etDest.getText().toString());
         String path = effectivePathForUi(AprsPacket.normalizePath(
@@ -4390,7 +3603,17 @@ public class MainActivity extends Activity {
                 + source + ">" + app + ",WIDE1-1,WIDE2-1,qAO,IGATE-10");
     }
 
-    private void showPathPresets() {
+    @Override
+    public void showSsidDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("规范 SSID 列表")
+                .setMessage(Icons.ssidDialogText())
+                .setPositiveButton("关闭", null)
+                .show();
+    }
+
+    @Override
+    public void showPathPresets() {
         final String[][] presets = {
                 {Prefs.DEF_DESTINATION, "TCPIP*", "qAC"},
                 {Prefs.DEF_DESTINATION, "TCPIP*", "qAC"},
@@ -4406,14 +3629,14 @@ public class MainActivity extends Activity {
                 .setMessage("选择后填入目标、普通路径和手动 q 构造；源呼号始终取自设置。\n"
                         + "手动 q 可能被服务器覆盖或丢弃，建议平时保持自动。")
                 .setItems(items, (dialog, which) -> {
-                    suppress = true;
-                    etDest.setText(presets[which][0]);
-                    etPath.setText(presets[which][1]);
-                    cbQAuto.setChecked(false);
-                    setQFieldsEnabled(false);
-                    Prefs.put(p, Prefs.Q_CONSTRUCT, presets[which][2]);
-                    updateQConstructLabel();
-                    suppress = false;
+                    withSuppress(() -> {
+                        etDest.setText(presets[which][0]);
+                        etPath.setText(presets[which][1]);
+                        cbQAuto.setChecked(false);
+                        setQFieldsEnabled(false);
+                        Prefs.put(p, Prefs.Q_CONSTRUCT, presets[which][2]);
+                        updateQConstructLabel();
+                    });
                     Prefs.put(p, Prefs.DESTINATION, presets[which][0]);
                     Prefs.put(p, Prefs.PATH, presets[which][1]);
                     Prefs.putBool(p, Prefs.Q_AUTO, false);
@@ -4427,7 +3650,8 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void updateFullHeader() {
+    @Override
+    public void updateFullHeader() {
         if (tvFullHeader == null) {
             return;
         }
@@ -4473,7 +3697,8 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showIconPicker() {
+    @Override
+    public void showIconPicker() {
         if (igateActive()) {
             Toast.makeText(this, "iGate 启用时不能修改图标", Toast.LENGTH_SHORT).show();
             return;
@@ -4499,11 +3724,12 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void testServer() {
+    @Override
+    public void testServer() {
         if (testing) {
             return;
         }
-        saveSettingsFields();
+        settingsBinder.saveToPrefs();
         BeaconSender.Config cfg = BeaconSender.Config.load(this);
         String error = cfg.validateForTest();
         if (error != null) {
@@ -4669,6 +3895,253 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Root is requested only through plain "su" (Magisk). Shizuku is
+    // deliberately not supported: the privileged features this app plans need
+    // a real root shell, which Shizuku cannot provide.
+    private RootHelper.State rootState = RootHelper.State.UNKNOWN;
+
+    /**
+     * Re-checks a grant remembered from a previous launch so the status-bar
+     * gesture keeps working without tapping the button again. A remembered
+     * grant means Magisk already allowed this app, so the probe does not pop
+     * a prompt.
+     */
+    private void maybeRestoreRootGrant() {
+        if (btnRoot == null || !Prefs.getBool(p, Prefs.ROOT_GRANTED, false)) {
+            return;
+        }
+        io.execute(() -> {
+            RootHelper.State state = RootHelper.check();
+            main.post(() -> applyRootState(state, false));
+        });
+    }
+
+    /**
+     * Starts the root-side status-bar tap watcher. Only runs with a live root
+     * grant, and only while the activity is resumed.
+     */
+    private void startStatusBarWatcher() {
+        if (rootState != RootHelper.State.GRANTED) {
+            return;
+        }
+        if (statusBarWatcher == null) {
+            statusBarWatcher = new StatusBarTapWatcher(this, statusBarHeightPx(),
+                    this::scrollCurrentPageToTop);
+        }
+        statusBarWatcher.start();
+    }
+
+    private void stopStatusBarWatcher() {
+        if (statusBarWatcher != null) {
+            statusBarWatcher.stop();
+        }
+    }
+
+    private int statusBarHeightPx() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (id > 0) {
+            return getResources().getDimensionPixelSize(id);
+        }
+        return (int) (24 * getResources().getDisplayMetrics().density);
+    }
+
+    /** Tapping the status bar jumps the current page back to its top. */
+    private void scrollCurrentPageToTop() {
+        if (currentPage == PAGE_RECORDS) {
+            if (recordsController != null) {
+                recordsController.scrollToTop();
+            }
+            return;
+        }
+        int pageId;
+        switch (currentPage) {
+            case PAGE_TIMER:
+                pageId = R.id.page_timer;
+                break;
+            case PAGE_SEND:
+                pageId = R.id.page_send;
+                break;
+            case PAGE_SETTINGS:
+                pageId = R.id.page_settings;
+                break;
+            default:
+                pageId = R.id.page_home;
+                break;
+        }
+        ScrollView scroll = findScrollView(findViewById(pageId));
+        if (scroll != null) {
+            scroll.smoothScrollTo(0, 0);
+        }
+    }
+
+    private ScrollView findScrollView(View view) {
+        if (view instanceof ScrollView) {
+            return (ScrollView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = findScrollView(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Paints the whole button, not just the label: yellow when untouched,
+     * green once granted, red when denied, grey when the phone has no root.
+     * Text colour follows the background so it stays readable.
+     */
+    private void paintRootButton(RootHelper.State state) {
+        if (btnRoot == null) {
+            return;
+        }
+        if (state == RootHelper.State.GRANTED) {
+            // Match the other permission buttons exactly: the same light green
+            // background with a green label.
+            btnRoot.setBackgroundResource(R.drawable.bg_light_btn);
+            btnRoot.setBackgroundTintList(null);
+            btnRoot.setTextColor(getColor(R.color.green));
+            btnRoot.setAlpha(1f);
+            return;
+        }
+        int background;
+        int foreground;
+        switch (state) {
+            case DENIED:
+                background = getColor(R.color.red);
+                foreground = getColor(R.color.white);
+                break;
+            case NO_ROOT:
+                background = Color.parseColor("#D5D7DD");
+                foreground = Color.parseColor("#4B4F55");
+                break;
+            default:
+                background = getColor(R.color.amber);
+                foreground = getColor(R.color.white);
+                break;
+        }
+        btnRoot.setBackgroundResource(R.drawable.bg_primary_btn);
+        btnRoot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(background));
+        btnRoot.setTextColor(foreground);
+        btnRoot.setAlpha(1f);
+    }
+
+    /** Explains that the grant has to be given inside Magisk, and offers to open it. */
+    /**
+     * Asks Magisk for root. The first call pops the system prompt; a timeout
+     * means the phone has no usable root, and the button turns grey.
+     */
+    private void requestRootPermission() {
+        if (btnRoot == null) {
+            return;
+        }
+        btnRoot.setEnabled(false);
+        btnRoot.setText("正在请求 root…");
+        io.execute(() -> {
+            RootHelper.State state = RootHelper.check();
+            main.post(() -> applyRootState(state, true));
+        });
+    }
+
+    private void applyRootState(RootHelper.State state, boolean fromUserAction) {
+        if (btnRoot == null) {
+            return;
+        }
+        rootState = state;
+        paintRootButton(state);
+        switch (state) {
+            case GRANTED:
+                Prefs.putBool(p, Prefs.ROOT_GRANTED, true);
+                btnRoot.setText("root 权限（已授权）");
+                btnRoot.setEnabled(true);
+                btnRoot.setAlpha(1f);
+                startStatusBarWatcher();
+                break;
+            case DENIED:
+                stopStatusBarWatcher();
+                Prefs.putBool(p, Prefs.ROOT_GRANTED, false);
+                btnRoot.setText("root 权限已被拒绝");
+                // Still clickable: a click re-checks whether the user has
+                // granted it in Magisk meanwhile.
+                btnRoot.setEnabled(true);
+                btnRoot.setAlpha(1f);
+                break;
+            case NO_ROOT:
+            default:
+                stopStatusBarWatcher();
+                Prefs.putBool(p, Prefs.ROOT_GRANTED, false);
+                btnRoot.setText("本机无 root 权限");
+                btnRoot.setEnabled(true);
+                btnRoot.setAlpha(1f);
+                if (fromUserAction) {
+                    Toast.makeText(this, "本机无 root 权限", Toast.LENGTH_SHORT).show();
+                }
+                break;
+        }
+    }
+
+    /** While denied, poll a few times so a manual grant is noticed. */
+    private void requestStoragePermission() {
+        if (RecordLogStore.canUseDocuments(this)) {
+            Toast.makeText(this, "存储权限已授权", Toast.LENGTH_SHORT).show();
+            updateStorageUi();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                startActivity(new Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                } catch (Exception ignored) {
+                    Toast.makeText(this, "无法打开存储权限设置，请手动到系统设置授权",
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+        } else if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    REQ_STORAGE);
+        }
+    }
+
+    private void updateStorageUi() {
+        if (btnStorage == null) {
+            return;
+        }
+        boolean granted = RecordLogStore.canUseDocuments(this);
+        btnStorage.setText(granted ? "存储权限（已授权）" : "存储权限");
+        btnStorage.setTextColor(getColor(granted ? R.color.green : R.color.ink));
+    }
+
+    /** First launch only: explain why Documents access is useful, then ask. */
+    private void maybeAskStorageOnce() {
+        if (RecordLogStore.canUseDocuments(this)) {
+            updateStorageUi();
+            return;
+        }
+        if (Prefs.getBool(p, Prefs.STORAGE_ASKED, false)) {
+            updateStorageUi();
+            return;
+        }
+        Prefs.putBool(p, Prefs.STORAGE_ASKED, true);
+        new AlertDialog.Builder(this)
+                .setTitle("存储权限")
+                .setMessage("记录会按 年/月/日 写入 Documents/aprs-mini_log"
+                        + "（例如 Documents/aprs-mini_log/2026/12/07.log）。"
+                        + "写入系统 Documents 目录需要授予“所有文件访问”权限；"
+                        + "不授权时记录暂存在应用自己的目录，功能不受影响。")
+                .setPositiveButton("去授权", (d, w) -> requestStoragePermission())
+                .setNegativeButton("稍后", null)
+                .show();
+    }
+
     private void requestNotificationPermission(boolean forTimer) {
         if (Build.VERSION.SDK_INT < 33) {
             Toast.makeText(this, "当前系统无需单独授予通知权限", Toast.LENGTH_SHORT).show();
@@ -4821,10 +4294,10 @@ public class MainActivity extends Activity {
                     String lat = AprsPacket.formatLatDms(fix.lat);
                     Prefs.put(p, Prefs.LON_TEXT, lon);
                     Prefs.put(p, Prefs.LAT_TEXT, lat);
-                    suppress = true;
-                    etLon.setText(lon);
-                    etLat.setText(lat);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etLon.setText(lon);
+                        etLat.setText(lat);
+                    });
                     changed = true;
                 }
                 if (wantAltitude && !Prefs.altManual(p)
@@ -4832,9 +4305,9 @@ public class MainActivity extends Activity {
                         && !etAlt.hasFocus()) {
                     String alt = formatAltitude(Math.max(0, fix.altitude));
                     Prefs.put(p, Prefs.ALT, alt);
-                    suppress = true;
-                    etAlt.setText(alt);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etAlt.setText(alt);
+                    });
                     changed = true;
                 }
                 if (wantMotion && !speedManualEffective()
@@ -4842,18 +4315,18 @@ public class MainActivity extends Activity {
                         && fix.hasSpeed() && !etSpeed.hasFocus()) {
                     String speed = formatSpeedKmh(fix.speedMps);
                     Prefs.put(p, Prefs.SPEED_TEXT, speed);
-                    suppress = true;
-                    etSpeed.setText(speed);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etSpeed.setText(speed);
+                    });
                 }
                 if (wantMotion && !courseManualEffective()
                         && Prefs.courseText(p).trim().isEmpty()
                         && fix.hasBearing() && !etCourse.hasFocus()) {
                     String course = formatCourse(fix.bearing);
                     Prefs.put(p, Prefs.COURSE_TEXT, course);
-                    suppress = true;
-                    etCourse.setText(course);
-                    suppress = false;
+                    withSuppress(() -> {
+                        etCourse.setText(course);
+                    });
                 }
                 if (changed) {
                     updateHomeBadges();
@@ -4918,6 +4391,7 @@ public class MainActivity extends Activity {
             filter.addAction(RecordStore.ACTION_RECORD);
             filter.addAction(AudioReceiveService.ACTION_LEVEL);
             filter.addAction(AudioReceiveService.ACTION_STATE);
+        filter.addAction(MessageRetryTracker.ACTION_STATE);
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(resultReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             } else {
@@ -4929,6 +4403,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        if (pendingMessages != null && pendingMessages.hasPending()) {
+            pendingMessages.withdrawToBackground();
+        }
         if (receiverRegistered) {
             unregisterReceiver(resultReceiver);
             receiverRegistered = false;
@@ -4941,6 +4418,11 @@ public class MainActivity extends Activity {
         super.onResume();
         foregroundActivity = this;
         updateIgateUi();
+        if (recordsController != null) {
+            recordsController.onResume();
+        }
+        updateStorageUi();
+        startStatusBarWatcher();
         if (backgroundSettingsOpened) {
             backgroundSettingsOpened = false;
             int action = pendingAction;
@@ -4976,14 +4458,20 @@ public class MainActivity extends Activity {
         }
         LocationHelper.stopLive();
         CompassHelper.stop();
+        stopStatusBarWatcher();
         saveHomeFields();
         saveTimerFields();
-        saveSettingsFields();
+        settingsBinder.saveToPrefs();
         super.onPause();
     }
 
+    /** Refills the message fields from a draft left by a withdrawn send. */
     @Override
     protected void onDestroy() {
+        if (pendingMessages != null) {
+            pendingMessages.withdrawOnExit();
+        }
+        main.removeCallbacksAndMessages(null);
         stopNetworkReceiver();
         if (foregroundActivity == this) {
             foregroundActivity = null;
@@ -4995,12 +4483,7 @@ public class MainActivity extends Activity {
             receiverRegistered = false;
         }
         io.shutdownNow();
-        recordsGeneration++;
-        if (recordsTask != null) {
-            recordsTask.cancel(true);
-            recordsTask = null;
-        }
-        recordsExecutor.shutdownNow();
+        recordsController.shutdown();
         super.onDestroy();
     }
 

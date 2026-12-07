@@ -107,24 +107,14 @@ final class IgateUploader {
             upload.append(',').append(path);
         }
         upload.append(",qAO,").append(igateCall).append(':').append(info);
-        String packet = upload.toString();
-        String server = Prefs.server(p).trim();
-        int port;
-        try {
-            port = Integer.parseInt(Prefs.port(p).trim());
-        } catch (NumberFormatException e) {
-            return;
-        }
-        int passcode = AprsPacket.passcode(Prefs.callsign(p));
+        final String packet = upload.toString();
         EXECUTOR.execute(() -> {
             // iGate may have been switched off while this upload was queued.
             if (!eligible(Prefs.sp(context))) {
                 return;
             }
-            try {
-                AprsClient.sendBeacon(server, port, igateCall, passcode, packet);
-            } catch (Throwable ignored) {
-            }
+            // Never blocks the audio thread: a dropped packet just stays local.
+            AprsIsSession.get(context).trySend(packet);
         });
     }
 

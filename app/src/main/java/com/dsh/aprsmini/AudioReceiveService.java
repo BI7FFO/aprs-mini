@@ -52,6 +52,16 @@ public class AudioReceiveService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        SharedPreferences prefs = Prefs.sp(this);
+        if (!Prefs.audioParse(prefs) && !Prefs.igateEnabled(prefs)) {
+            // The user switched audio parsing (and iGate) off while this service
+            // was still alive. START_STICKY would otherwise resurrect it and keep
+            // the microphone foreground notification around for nothing.
+            stopReceiver();
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         startForegroundCompat();
         if (!started) {
             started = true;

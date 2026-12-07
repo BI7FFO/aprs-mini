@@ -56,6 +56,8 @@ final class AutoReplyHelper {
         String body = info.substring(11);
         String lower = body.toLowerCase(Locale.US);
         if (lower.startsWith("ack") || lower.startsWith("rej")) {
+            // Our own outgoing message was acknowledged (or rejected).
+            MessageRetryTracker.onInbound(context, from, body);
             return;
         }
 

@@ -4,10 +4,10 @@
 
 > **首次使用顺序**：先填写呼号，第二步设置权限，再定位和发信。权限不完整会影响定位、后台定时、通知和音频解析。
 
-- 版本：**2.0.0**（versionCode 3）
-- 安装包：`dist/APRS-Mini-2.0.0.apk`
+- 版本：**2.1.0**（versionCode 4）
+- 安装包：`dist/APRS-Mini-2.1.0.apk`
 - 包名：`com.dsh.aprsmini`
-- 大小：约 438 KB（含全球 EGM96 1° geoid 网格）
+- 大小：约 450 KB（含全球 EGM96 1° geoid 网格）
 - 最低系统：Android 6.0（API 23）
 - 目标 SDK：34
 
@@ -15,12 +15,12 @@
 
 ### 安装
 
-从 [GitHub Releases](https://github.com/Liuli-Lumine/aprs-mini/releases) 下载 APK 安装；本地构建产物是 `dist/APRS-Mini-2.0.0.apk`。
+从 [GitHub Releases](https://github.com/Liuli-Lumine/aprs-mini/releases) 下载 APK 安装；本地构建产物是 `dist/APRS-Mini-2.1.0.apk`。
 
 也可以用 adb：
 
 ```powershell
-adb install -r --no-incremental dist\APRS-Mini-2.0.0.apk
+adb install -r --no-incremental dist\APRS-Mini-2.1.0.apk
 ```
 
 ### 首次使用
@@ -133,11 +133,12 @@ adb install -r --no-incremental dist\APRS-Mini-2.0.0.apk
 - 预载波长度：单位 ms，默认 300，范围 0–900。
 - 音频发送使用 Bell 202 AFSK 1200 baud，优先 48 kHz，16-bit 单声道（输出不支持时回退 44.1 kHz / 22.05 kHz）；音频路径会自动去掉 `TCPIP*`、q 构造等网络专用段。
 - 网络和音频同时勾选时，网络连接/登录在独立线程中与音频播放并发启动；音频不再等待 APRS-IS 登录完成。整体发送结果仍会等两边结束。
-- 音频解析优先使用 `UNPROCESSED` 麦克风源，失败时回退 `VOICE_RECOGNITION` / `MIC`，以减少 AGC 和降噪对 AFSK 的破坏；解调会尝试正常/±50 Hz 频偏与 1.0/0.75 位宽窗口。
+- 音频解析优先使用 `UNPROCESSED` 麦克风源，失败时回退 `VOICE_RECOGNITION` / `MIC`，以减少 AGC 和降噪对 AFSK 的破坏；解调为流式半比特相关 + 跳变同步位时钟，每个采样只算一遍，同一段音频里的多帧都能解出，不再逐窗口枚举相位和位宽。
+- 静噪：麦克风电平低于“解析”阈值时不解调；高于阈值才开始，并在电平回落后继续保持 500 ms，避免报文尾部被截断。
 - AFSK 本身没有前向纠错；手台侧音、音量、扬声器-麦克风耦合和噪声都会影响成功率，不能保证 100%。
 - 麦克风电平表为中性底轨 + 实际电平填充 + 峰值线，未点亮部分保持灰色，不再整条铺满黄绿红。“解析/爆表”文字夹紧在控件内，底部细条仅作阈值提示。
-- 实测手台侧音 705 个采样，最高峰值 `-15.34 dBFS`，95% 分位约 `-18.1 dBFS`；满量程按最高值校准为 `-15.3 dBFS`。原先环境噪声约在表 1/3 位置，因此把该点（约 `-65.1 dBFS`）设为新的表底 0%，新的有效量程为 `-65.1..-15.3 dBFS`。解析阈值固定为满量程 15%，爆表阈值固定为满量程 85%。
-  - 低于解析阈值：黄色；
+- 实测手台侧音 705 个采样，最高峰值 `-15.34 dBFS`，95% 分位约 `-18.1 dBFS`；满量程按最高值校准为 `-15.3 dBFS`。原先环境噪声约在表 1/3 位置，因此把该点（约 `-65.1 dBFS`）设为新的表底 0%，新的有效量程为 `-65.1..-15.3 dBFS`。解析阈值默认满量程 15%，可按住电平条左右拖动调整（最右只能拖到爆表线 85%）；电平条下方灰字提示拖动方式，同一行右侧蓝色“重置解析阈值”可一键恢复默认。爆表阈值固定为满量程 85%。
+  - 低于解析阈值：淡黄（静噪，不解调）；
   - 解析区间：绿色；
   - 爆表阈值以上：红色。
 - 音频解析由 microphone 类型前台服务承担，可后台持续解析；通知栏常驻。
@@ -346,6 +347,18 @@ iGate 卡片和弹窗中的说明都强调：
 
 > 关闭 iGate 会自动停止定时发送。
 
+## 2.1.0 相对 2.0.0 新增功能
+
+- AFSK 解调改为流式半比特相关 + 跳变同步：一次通过、多帧全解，常驻 CPU 大幅下降。
+- 静噪门限：按麦克风电平决定是否解调，阈值可在电平条上按住拖动、可一键重置，回落保持 500 ms。
+- 延迟发送退出应用即“撤回”：收件人和正文回填为草稿，下次打开自动带出。
+- `onDestroy` 清理主线程 Handler 队列，消除延迟回调在销毁后执行导致的崩溃。
+- 写回保护由 39 处手工配对收敛为 `withSuppress`（try/finally），异常不再可能卡住保护位。
+- 新增持久 APRS-IS 会话：一条连接复用收发，不再每包重连；断线退避重连，空闲自动释放。
+- 定向消息等回执：30 秒内没有 `ack` 自动重发，最多 5 次；收到 `ack`/`rej` 立即停止并在发信页提示。
+- MainActivity 拆分出 `SquelchController` 与 `PendingMessageController`。
+- 新增桌面回环测试 `tools/selftest.ps1`（6 项用例）。
+
 ## 2.0.0 相对 1.1.0 新增功能
 
 ### iGate
@@ -443,7 +456,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 输出：
 
 ```text
-dist/APRS-Mini-2.0.0.apk
+dist/APRS-Mini-2.1.0.apk
 ```
 
 脚本在遇到非 ASCII 工程路径时会先复制到临时英文目录构建，以绕开 aapt2 对中文路径的限制。

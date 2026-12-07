@@ -1085,6 +1085,24 @@
                         android:textSize="13sp" />
 
                     <TextView
+                        android:id="@+id/tv_msg_retry"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/bg_badge_manual"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="44dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/ink"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
+                    <TextView
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -1277,6 +1295,21 @@
                         android:textColor="@color/ink"
                         android:textIsSelectable="false"
                         android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/btn_open_records_dir"
+                        style="@style/Widget.ActionLight"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:text="打开记录文件夹" />
+
+                    <TextView
+                        android:id="@+id/tv_records_dir_hint"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="记录目录：加载中…" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -1588,6 +1621,37 @@
                         android:layout_height="48dp"
                         android:layout_marginTop="5dp" />
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_level_hint"
+                            style="@style/Widget.Helper"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="按住电平条可拖动“解析”阈值" />
+
+                        <TextView
+                            android:id="@+id/btn_reset_squelch"
+                            style="@style/Widget.Helper"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingStart="4dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="重置解析阈值"
+                            android:textColor="@color/link_blue" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/tv_mic_status"
                         style="@style/Widget.Helper"
@@ -1784,6 +1848,106 @@
                         android:layout_marginTop="4dp"
                         android:text="范围 0–60 秒。先发送回执；即使设为 0，也必须至少等待 500ms 才发送自动回复。" />
 
+                    <CheckBox
+                        android:id="@+id/cb_msg_retry"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:buttonTint="@color/green"
+                        android:checked="true"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="消息重传（等不到回执时重发）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="92dp"
+                            android:layout_height="wrap_content"
+                            android:text="重传等待" />
+
+                        <EditText
+                            android:id="@+id/et_msg_retry_seconds"
+                            style="@style/Widget.Input"
+                            android:layout_width="80dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="3"
+                            android:maxLines="1"
+                            android:text="30"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="秒"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="范围 5–600 秒。等待结束仍未收到 ack 就重发；对方回 rej 或收到 ack 立即停止。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="92dp"
+                            android:layout_height="wrap_content"
+                            android:text="重传次数" />
+
+                        <EditText
+                            android:id="@+id/et_msg_retry_attempts"
+                            style="@style/Widget.Input"
+                            android:layout_width="80dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:hint="推荐 5"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="1"
+                            android:maxLines="1"
+                            android:textColorHint="@color/muted"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="次"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="重传次数范围 1–8，留空按 5 次；等待时间用完还没收到 ack 就重发，次数用尽后显示“重传次数耗尽”。" />
                     <CheckBox
                         android:id="@+id/cb_parse_only_own"
                         android:layout_width="match_parent"
@@ -2381,11 +2545,38 @@
                         <TextView
                             android:id="@+id/btn_notification"
                             style="@style/Widget.ActionLight"
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="44dp"
+                            android:layout_weight="1"
                             android:text="通知权限"
                             android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btn_storage"
+                            style="@style/Widget.ActionLight"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="存储权限"
+                            android:textSize="13sp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btn_root"
+                        style="@style/Widget.ActionLight"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="8dp"
+                        android:text="申请 root 权限" />
+
+                    <TextView
+                        android:id="@+id/tv_root_hint"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="root 用来读取触摸屏事件，实现「点顶部状态栏回到列表顶部」；不授权不影响其它功能，也不会以 root 身份执行任何操作。" />
 
                     <TextView
                         android:id="@+id/tv_permission_status"
@@ -2409,11 +2600,12 @@
                         android:text="关于" />
 
                     <TextView
+                        android:id="@+id/tv_version"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="APRS 迷你信标 2.0.0 · APRS Mini"
+                        android:text="APRS 迷你信标 2.1.0 · APRS Mini"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 

@@ -13,7 +13,13 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** Minimal APRS-IS client: connect, verify login, send one TNC2 line, close. */
+/**
+ * APRS-IS login check used by the settings "test connection" button.
+ *
+ * <p>Actual traffic goes through {@link AprsIsSession}, which keeps one verified
+ * connection for beacons, messages and iGate uploads. This class opens a
+ * throwaway connection on purpose: testing must not disturb the live session.
+ */
 public final class AprsClient {
 
     private static final int CONNECT_TIMEOUT_MS = 10000;
@@ -29,17 +35,6 @@ public final class AprsClient {
 
         public AprsException(String message, Throwable cause) {
             super(message, cause);
-        }
-    }
-
-    public static void sendBeacon(String host, int port, String loginCall, int passcode,
-                                  String packet) throws AprsException {
-        Session session = connectAndLogin(host, port, loginCall, passcode);
-        try {
-            session.write(packet);
-            session.drainBriefly();
-        } finally {
-            session.close();
         }
     }
 
@@ -156,42 +151,6 @@ public final class AprsClient {
             this.socket = socket;
             this.in = in;
             this.out = out;
-        }
-
-        void write(String packet) throws AprsException {
-            try {
-                out.write(packet);
-                out.write("\r\n");
-                out.flush();
-            } catch (IOException e) {
-                throw new AprsException("发送分组失败：" + safeMessage(e), e);
-            }
-        }
-
-        /**
-         * Give the server a brief chance to report an immediate rejection.
-         * Absence of an error line is not a delivery acknowledgement.
-         */
-        void drainBriefly() throws AprsException {
-            try {
-                socket.setSoTimeout(650);
-                String line = in.readLine();
-                if (line == null) {
-                    // TCP flush already succeeded. APRS-IS does not acknowledge
-                    // each packet, and a test/relay server may close right away.
-                    return;
-                }
-                String lower = line.toLowerCase(Locale.US);
-                if (lower.contains("invalid") || lower.contains("too many")
-                        || lower.contains("reject")) {
-                    throw new AprsException("服务器拒收：" + trimForDisplay(line));
-                }
-            } catch (SocketTimeoutException ignored) {
-                // Normal: APRS-IS does not acknowledge every packet.
-            } catch (IOException ignored) {
-                // The packet was already flushed; do not turn a read-side
-                // timeout into a false negative.
-            }
         }
 
         void close() {

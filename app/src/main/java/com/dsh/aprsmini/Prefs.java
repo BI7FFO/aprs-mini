@@ -34,9 +34,15 @@ public final class Prefs {
     public static final String USE_NETWORK = "use_network";
     public static final String USE_AUDIO = "use_audio";
     public static final String AUDIO_PARSE = "audio_parse";
+    public static final String SQUELCH = "squelch";
+    public static final String MSG_DRAFT_TO = "msg_draft_to";
+    public static final String MSG_DRAFT_TEXT = "msg_draft_text";
     public static final String PRE_CARRIER = "pre_carrier";
     public static final String MSG_DELAY_ENABLED = "msg_delay_enabled";
     public static final String MSG_DELAY_SECONDS = "msg_delay_seconds";
+    public static final String MSG_RETRY_ENABLED = "msg_retry_enabled";
+    public static final String MSG_RETRY_WAIT_SECONDS = "msg_retry_wait_seconds";
+    public static final String MSG_RETRY_ATTEMPTS = "msg_retry_attempts";
     public static final String SEND_ACK_ENABLED = "send_ack_enabled";
     public static final String AUTO_REPLY_ENABLED = "auto_reply_enabled";
     public static final String AUTO_REPLY_TEXT = "auto_reply_text";
@@ -78,6 +84,8 @@ public final class Prefs {
     public static final String NEXT_SEND_AT = "next_send_at";
     public static final String ASKED_LOCATION = "asked_location";
     public static final String BG_ASKED = "bg_asked";
+    public static final String STORAGE_ASKED = "storage_asked";
+    public static final String ROOT_GRANTED = "root_granted";
 
     public static final String DEF_SERVER = "rotate.aprs2.net";
     public static final String DEF_PORT = "14580";
@@ -86,6 +94,8 @@ public final class Prefs {
     public static final String DEF_ICON = "/[";
     public static final String DEF_INTERVAL = "60";
     public static final String DEF_MSG_DELAY_SECONDS = "10";
+    public static final String DEF_MSG_RETRY_WAIT_SECONDS = "30";
+    public static final String DEF_MSG_RETRY_ATTEMPTS = "5";
     public static final String DEF_AUTO_REPLY_DELAY_SECONDS = "0";
     public static final String DEF_IGATE_COOLDOWN_SECONDS = "30";
     public static final String DEF_SKIP = "2";
@@ -106,6 +116,10 @@ public final class Prefs {
 
     public static void put(SharedPreferences p, String key, String value) {
         p.edit().putString(key, value).apply();
+    }
+
+    public static void putFloat(SharedPreferences p, String key, float value) {
+        p.edit().putFloat(key, value).apply();
     }
 
     public static boolean getBool(SharedPreferences p, String key, boolean def) {
@@ -264,6 +278,36 @@ public final class Prefs {
         return p.getBoolean(AUDIO_PARSE, false);
     }
 
+    /** Decode threshold on the 0..1 microphone level scale (squelch). */
+    public static float squelch(SharedPreferences p) {
+        float value = p.getFloat(SQUELCH, LevelMeterView.DECODE_THRESHOLD);
+        return LevelMeterView.clampThreshold(value);
+    }
+
+    public static void setSquelch(SharedPreferences p, float value) {
+        putFloat(p, SQUELCH, LevelMeterView.clampThreshold(value));
+    }
+
+    /** Draft kept when a pending message is withdrawn by leaving the app. */
+    public static String messageDraftTo(SharedPreferences p) {
+        return p.getString(MSG_DRAFT_TO, "");
+    }
+
+    public static String messageDraftText(SharedPreferences p) {
+        return p.getString(MSG_DRAFT_TEXT, "");
+    }
+
+    public static void stashMessageDraft(SharedPreferences p, String to, String text) {
+        p.edit()
+                .putString(MSG_DRAFT_TO, to == null ? "" : to)
+                .putString(MSG_DRAFT_TEXT, text == null ? "" : text)
+                .apply();
+    }
+
+    public static void clearMessageDraft(SharedPreferences p) {
+        p.edit().remove(MSG_DRAFT_TO).remove(MSG_DRAFT_TEXT).apply();
+    }
+
     public static boolean msgDelayEnabled(SharedPreferences p) {
         return p.getBoolean(MSG_DELAY_ENABLED, true);
     }
@@ -277,6 +321,33 @@ public final class Prefs {
             return 10;
         }
     }
+    public static boolean msgRetryEnabled(SharedPreferences p) {
+        return p.getBoolean(MSG_RETRY_ENABLED, true);
+    }
+
+    public static int msgRetryWaitSeconds(SharedPreferences p) {
+        try {
+            int value = Integer.parseInt(p.getString(MSG_RETRY_WAIT_SECONDS,
+                    DEF_MSG_RETRY_WAIT_SECONDS).trim());
+            return Math.max(5, Math.min(600, value));
+        } catch (NumberFormatException e) {
+            return 30;
+        }
+    }
+
+    public static int msgRetryAttempts(SharedPreferences p) {
+        String raw = p.getString(MSG_RETRY_ATTEMPTS, DEF_MSG_RETRY_ATTEMPTS);
+        if (raw == null || raw.trim().isEmpty()) {
+            return 5;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(1, Math.min(8, value));
+        } catch (NumberFormatException e) {
+            return 5;
+        }
+    }
+
     public static boolean sendAckEnabled(SharedPreferences p) {
         return p.getBoolean(SEND_ACK_ENABLED, true);
     }

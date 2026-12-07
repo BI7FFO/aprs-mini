@@ -58,8 +58,7 @@ public final class MessageSender {
         String netError = null;
         if (useNetwork) {
             try {
-                AprsClient.sendBeacon(cfg.server, cfg.port, cfg.source,
-                        AprsPacket.passcode(cfg.callsign), packet);
+                AprsIsSession.get(context).send(packet, 20000L);
                 netOk = true;
             } catch (Throwable t) {
                 netError = safe(t);
@@ -140,8 +139,7 @@ public final class MessageSender {
         String netError = null;
         if (useNetwork) {
             try {
-                AprsClient.sendBeacon(cfg.server, cfg.port, cfg.source,
-                        AprsPacket.passcode(cfg.callsign), packet);
+                AprsIsSession.get(context).send(packet, 20000L);
                 netOk = true;
             } catch (Throwable t) {
                 netError = safe(t);

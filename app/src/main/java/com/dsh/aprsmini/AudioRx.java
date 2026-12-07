@@ -1,6 +1,7 @@
 package com.dsh.aprsmini;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -21,8 +22,9 @@ public final class AudioRx {
     }
 
     private static final int SR = Afsk1200.SAMPLE_RATE;
-    private static final int WINDOW_SAMPLES = SR * 18 / 10;
-    private static final long DECODE_EVERY_SAMPLES = SR * 7 / 10;
+    /** Squelch hang time: keeps decoding after the level dips mid-packet. */
+    private static final long HANG_MS = 500L;
+    private static final long THRESHOLD_REFRESH_MS = 250L;
 
     private final Context context;
     private final Listener listener;
@@ -83,14 +85,18 @@ public final class AudioRx {
             return;
         }
 
+        AfskDemod demod = new AfskDemod(SR);
         short[] chunk = new short[1024];
-        short[] ring = new short[SR * 3];
-        int writePos = 0;
-        long totalSamples = 0;
-        long sinceDecode = 0;
+        java.util.List<String> packets = new java.util.ArrayList<>();
+        double dc = 0;
         long lastLevelAt = 0;
+        long lastThresholdAt = 0;
+        float threshold = Prefs.squelch(Prefs.sp(context));
+        long hangUntil = 0;
+        boolean squelchOpen = false;
         String lastPacket = "";
         long lastPacketAt = 0;
+
         while (running) {
             int read;
             try {
@@ -105,41 +111,45 @@ public final class AudioRx {
             for (int i = 0; i < read; i++) {
                 short s = chunk[i];
                 sum += (double) s * s;
-                ring[writePos] = s;
-                writePos++;
-                if (writePos == ring.length) {
-                    writePos = 0;
-                }
             }
-            totalSamples += read;
-            sinceDecode += read;
             long now = System.currentTimeMillis();
+            double rms = Math.sqrt(sum / (double) read);
+            double dbfs = rms <= 1.0 ? -90.0 : 20.0 * Math.log10(rms / 32768.0);
+            float level = (float) Math.max(0.0, Math.min(1.0, (dbfs + 65.1) / 49.8));
+
+            if (now - lastThresholdAt >= THRESHOLD_REFRESH_MS) {
+                lastThresholdAt = now;
+                threshold = Prefs.squelch(Prefs.sp(context));
+            }
+            if (level >= threshold) {
+                hangUntil = now + HANG_MS;
+            }
+            boolean active = level >= threshold || now < hangUntil;
+            if (!active && squelchOpen) {
+                demod.reset();
+            }
+            squelchOpen = active;
+
             if (now - lastLevelAt >= 50L) {
                 lastLevelAt = now;
-                double rms = Math.sqrt(sum / (double) read);
-                double dbfs = rms <= 1.0 ? -90.0
-                        : 20.0 * Math.log10(rms / 32768.0);
-                float level = (float) Math.max(0.0, Math.min(1.0,
-                        (dbfs + 65.1) / 49.8));
-                main.post(() -> listener.onLevel(level));
+                final float reported = level;
+                main.post(() -> listener.onLevel(reported));
             }
-            if (totalSamples >= WINDOW_SAMPLES && sinceDecode >= DECODE_EVERY_SAMPLES) {
-                sinceDecode = 0;
-                int count = (int) Math.min(totalSamples, WINDOW_SAMPLES);
-                short[] window = new short[count];
-                int start = writePos - count;
-                while (start < 0) {
-                    start += ring.length;
+
+            if (active) {
+                packets.clear();
+                for (int i = 0; i < read; i++) {
+                    // One-pole DC blocker: microphones and AGC both can bias the
+                    // correlator, which would otherwise skew mark/space powers.
+                    dc += (chunk[i] - dc) * 0.0005;
+                    String decoded = demod.feed((short) Math.max(Short.MIN_VALUE,
+                            Math.min(Short.MAX_VALUE, chunk[i] - dc)));
+                    if (decoded != null && !decoded.isEmpty()) {
+                        packets.add(decoded);
+                    }
                 }
-                for (int i = 0; i < count; i++) {
-                    window[i] = ring[(start + i) % ring.length];
-                }
-                String packet = null;
-                try {
-                    packet = Afsk1200.demodulate(window, SR);
-                } catch (RuntimeException ignored) {
-                }
-                if (packet != null && !packet.isEmpty()) {
+                for (int i = 0; i < packets.size(); i++) {
+                    String packet = packets.get(i);
                     long t = System.currentTimeMillis();
                     if (!packet.equals(lastPacket) || t - lastPacketAt > 4000L) {
                         lastPacket = packet;
