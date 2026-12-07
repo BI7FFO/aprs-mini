@@ -56,7 +56,19 @@ final class IgateUploader {
             return;
         }
         String info = header.info;
-        if (info.isEmpty() || info.startsWith("?") || info.startsWith("}")) {
+        // A third-party RF packet is unboxed: the RF header and the leading
+        // } are removed, and the inner APRS packet is what goes to APRS-IS.
+        if (info.startsWith("}")) {
+            Ax25Codec.Header inner = Ax25Codec.parseTnc2(info.substring(1));
+            if (inner == null || inner.info == null
+                    || inner.source == null || inner.source.isEmpty()
+                    || inner.destination == null || inner.destination.isEmpty()) {
+                return;
+            }
+            header = inner;
+            info = inner.info;
+        }
+        if (info.isEmpty() || info.startsWith("?")) {
             return;
         }
         String path = header.path == null ? "" : header.path.trim();

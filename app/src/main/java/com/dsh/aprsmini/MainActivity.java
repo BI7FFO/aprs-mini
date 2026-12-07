@@ -134,6 +134,12 @@ public class MainActivity extends Activity
     private EditText etIgateInterval;
     private EditText etIgateComment;
     private CheckBox cbIgateRfTx;
+    private EditText etIgateMaxHops;
+    private EditText etIgateFilterKm;
+    private EditText etIgateGlobalInterval;
+    private CheckBox cbIgateWhitelist;
+    private CheckBox cbIgateBlacklist;
+    private TextView tvIgateListsFolder;
     private TextView tvIgateStatus;
     private TextView tvIgateLegalNotice;
     private View inAppNotificationBanner;
@@ -431,6 +437,12 @@ public class MainActivity extends Activity
         etIgateInterval = findViewById(R.id.et_igate_interval);
         etIgateComment = findViewById(R.id.et_igate_comment);
         cbIgateRfTx = findViewById(R.id.cb_igate_rf_tx);
+        etIgateMaxHops = findViewById(R.id.et_igate_max_hops);
+        etIgateFilterKm = findViewById(R.id.et_igate_filter_km);
+        etIgateGlobalInterval = findViewById(R.id.et_igate_global_interval);
+        cbIgateWhitelist = findViewById(R.id.cb_igate_whitelist);
+        cbIgateBlacklist = findViewById(R.id.cb_igate_blacklist);
+        tvIgateListsFolder = findViewById(R.id.tv_igate_lists_folder);
         tvIgateStatus = findViewById(R.id.tv_igate_status);
         tvIgateLegalNotice = findViewById(R.id.tv_igate_legal_notice);
         inAppNotificationBanner = findViewById(R.id.in_app_notification_banner);
@@ -1288,6 +1300,11 @@ public class MainActivity extends Activity
                 .putString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p))
                 .putString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p))
                 .putBoolean(Prefs.IGATE_SNAP_RF_TX, Prefs.igateRfTx(p))
+                .putString(Prefs.IGATE_SNAP_MAX_HOPS, Prefs.igateMaxHops(p))
+                .putString(Prefs.IGATE_SNAP_FILTER_KM, Prefs.igateFilterKm(p))
+                .putString(Prefs.IGATE_SNAP_GLOBAL_INTERVAL, Prefs.igateGlobalInterval(p))
+                .putBoolean(Prefs.IGATE_SNAP_WHITELIST, Prefs.igateWhitelist(p))
+                .putBoolean(Prefs.IGATE_SNAP_BLACKLIST, Prefs.igateBlacklist(p))
                 .apply();
     }
 
@@ -1313,6 +1330,14 @@ public class MainActivity extends Activity
         String skip = p.getString(Prefs.IGATE_SNAP_SKIP, Prefs.skipCount(p));
         String threshold = p.getString(Prefs.IGATE_SNAP_THRESHOLD, Prefs.threshold(p));
         boolean rfTx = p.getBoolean(Prefs.IGATE_SNAP_RF_TX, Prefs.igateRfTx(p));
+        String maxHops = p.getString(Prefs.IGATE_SNAP_MAX_HOPS, Prefs.igateMaxHops(p));
+        String filterKm = p.getString(Prefs.IGATE_SNAP_FILTER_KM, Prefs.igateFilterKm(p));
+        String global = p.getString(Prefs.IGATE_SNAP_GLOBAL_INTERVAL,
+                Prefs.igateGlobalInterval(p));
+        boolean whitelist = p.getBoolean(Prefs.IGATE_SNAP_WHITELIST,
+                Prefs.igateWhitelist(p));
+        boolean blacklist = p.getBoolean(Prefs.IGATE_SNAP_BLACKLIST,
+                Prefs.igateBlacklist(p));
 
         withSuppress(() -> {
             p.edit()
@@ -1330,6 +1355,11 @@ public class MainActivity extends Activity
                     .putString(Prefs.SKIP_COUNT, skip)
                     .putString(Prefs.THRESHOLD, threshold)
                     .putBoolean(Prefs.IGATE_RF_TX, rfTx)
+                    .putString(Prefs.IGATE_MAX_HOPS, maxHops)
+                    .putString(Prefs.IGATE_FILTER_KM, filterKm)
+                    .putString(Prefs.IGATE_GLOBAL_INTERVAL, global)
+                    .putBoolean(Prefs.IGATE_WHITELIST, whitelist)
+                    .putBoolean(Prefs.IGATE_BLACKLIST, blacklist)
                     .putBoolean(Prefs.TIMER_ENABLED, timer)
                     .putLong(Prefs.NEXT_SEND_AT, 0L)
                     .remove(Prefs.IGATE_SNAPSHOT_VALID)
@@ -1867,6 +1897,57 @@ public class MainActivity extends Activity
             startReceiversIfNeeded();
             AprsIsSession.get(this).reconnect();
         });
+        etIgateMaxHops.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.IGATE_MAX_HOPS, s.toString().trim());
+                }
+            }
+        });
+        etIgateFilterKm.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.IGATE_FILTER_KM, s.toString().trim());
+                }
+            }
+        });
+        etIgateFilterKm.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && !suppress && igateActive()) {
+                AprsIsSession.get(this).reconnect();
+            }
+        });
+        etIgateGlobalInterval.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.IGATE_GLOBAL_INTERVAL, s.toString().trim());
+                }
+            }
+        });
+        cbIgateWhitelist.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppress) {
+                return;
+            }
+            if (isChecked && cbIgateBlacklist.isChecked()) {
+                withSuppress(() -> cbIgateBlacklist.setChecked(false));
+                Prefs.putBool(p, Prefs.IGATE_BLACKLIST, false);
+            }
+            Prefs.putBool(p, Prefs.IGATE_WHITELIST, isChecked);
+        });
+        cbIgateBlacklist.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppress) {
+                return;
+            }
+            if (isChecked && cbIgateWhitelist.isChecked()) {
+                withSuppress(() -> cbIgateWhitelist.setChecked(false));
+                Prefs.putBool(p, Prefs.IGATE_WHITELIST, false);
+            }
+            Prefs.putBool(p, Prefs.IGATE_BLACKLIST, isChecked);
+        });
+        tvIgateListsFolder.setOnClickListener(v -> IgateLists.openFolder(this));
+        IgateLists.ensureFiles(this);
         tvGpl.setOnClickListener(v -> showGplDialog());
         setupLegalNotice();
         setupIgateLegalNotice();

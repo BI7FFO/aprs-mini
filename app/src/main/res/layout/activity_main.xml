@@ -2311,6 +2311,179 @@
                         android:layout_height="wrap_content"
                         android:text="关闭后只做 RF→APRS-IS 上传，不向射频发射。开启后仅按 APRS-IS 规范转发发给本地已听到电台的消息，并使用第三方封装。" />
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="150dp"
+                            android:layout_height="wrap_content"
+                            android:text="本地台站最大跳数" />
+
+                        <EditText
+                            android:id="@+id/et_igate_max_hops"
+                            style="@style/Widget.Input"
+                            android:layout_width="72dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="2"
+                            android:maxLines="1"
+                            android:hint="不限"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:text="跳"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="留空不排除；推荐填 0：只有直接听到（0 跳）的台站才算本地，1 跳及以上不转发。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="150dp"
+                            android:layout_height="wrap_content"
+                            android:text="APRS-IS 过滤范围" />
+
+                        <EditText
+                            android:id="@+id/et_igate_filter_km"
+                            style="@style/Widget.Input"
+                            android:layout_width="72dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="4"
+                            android:maxLines="1"
+                            android:text="50"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:text="km"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="默认 50 km，用于 APRS-IS 的 filter m/范围；留空则不添加 filter。" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Widget.Label"
+                            android:layout_width="150dp"
+                            android:layout_height="wrap_content"
+                            android:text="全局最小发射间隔" />
+
+                        <EditText
+                            android:id="@+id/et_igate_global_interval"
+                            style="@style/Widget.Input"
+                            android:layout_width="72dp"
+                            android:layout_height="42dp"
+                            android:fontFamily="monospace"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:maxLength="3"
+                            android:maxLines="1"
+                            android:hint="不限"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:text="秒"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="留空为不限速；对所有 APRS-IS→RF 消息生效。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_igate_whitelist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:buttonTint="@color/green"
+                        android:checked="false"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="仅转发白名单内发信台的消息"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <CheckBox
+                        android:id="@+id/cb_igate_blacklist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/green"
+                        android:checked="false"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="不转发黑名单内发信台的消息"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="两个名单开关只能启用一个；都不启用则不过滤。按消息发信台呼号匹配。" />
+
+                    <TextView
+                        android:id="@+id/tv_igate_lists_folder"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:gravity="center_vertical"
+                        android:text="打开黑白名单文件夹"
+                        android:textColor="@color/link_blue"
+                        android:textSize="14sp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
                     <TextView
                         android:id="@+id/tv_igate_legal_notice"
                         style="@style/Widget.Helper"

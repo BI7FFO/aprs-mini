@@ -87,6 +87,11 @@ final class SettingsBinder {
     private EditText etIgateInterval;
     private EditText etIgateComment;
     private CheckBox cbIgateRfTx;
+    private EditText etIgateMaxHops;
+    private EditText etIgateFilterKm;
+    private EditText etIgateGlobalInterval;
+    private CheckBox cbIgateWhitelist;
+    private CheckBox cbIgateBlacklist;
     private CheckBox cbMessageDelay;
     private EditText etMessageDelaySeconds;
     private CheckBox cbSendAck;
@@ -127,6 +132,11 @@ final class SettingsBinder {
         etIgateInterval = activity.findViewById(R.id.et_igate_interval);
         etIgateComment = activity.findViewById(R.id.et_igate_comment);
         cbIgateRfTx = activity.findViewById(R.id.cb_igate_rf_tx);
+        etIgateMaxHops = activity.findViewById(R.id.et_igate_max_hops);
+        etIgateFilterKm = activity.findViewById(R.id.et_igate_filter_km);
+        etIgateGlobalInterval = activity.findViewById(R.id.et_igate_global_interval);
+        cbIgateWhitelist = activity.findViewById(R.id.cb_igate_whitelist);
+        cbIgateBlacklist = activity.findViewById(R.id.cb_igate_blacklist);
         cbMessageDelay = activity.findViewById(R.id.cb_message_delay);
         etMessageDelaySeconds = activity.findViewById(R.id.et_message_delay_seconds);
         cbSendAck = activity.findViewById(R.id.cb_send_ack);
@@ -495,6 +505,14 @@ final class SettingsBinder {
         etIgateInterval.setText(Prefs.igateInterval(p));
         etIgateComment.setText(Prefs.igateComment(p));
         cbIgateRfTx.setChecked(Prefs.igateRfTx(p));
+        etIgateMaxHops.setText(Prefs.igateMaxHops(p));
+        etIgateFilterKm.setText(Prefs.igateFilterKm(p));
+        etIgateGlobalInterval.setText(Prefs.igateGlobalInterval(p));
+        cbIgateWhitelist.setChecked(Prefs.igateWhitelist(p));
+        cbIgateBlacklist.setChecked(Prefs.igateBlacklist(p));
+        if (cbIgateWhitelist.isChecked() && cbIgateBlacklist.isChecked()) {
+            cbIgateBlacklist.setChecked(false);
+        }
         etAutoReply.setText(Prefs.autoReplyText(p));
         etAutoReplyDelay.setText(String.valueOf(Prefs.autoReplyDelaySeconds(p)));
         btnIcon.setText(Icons.label(Prefs.icon(p)) + "   ▾");
@@ -533,6 +551,12 @@ final class SettingsBinder {
                 etIgateInterval.getText().toString().trim());
         Prefs.put(p, Prefs.IGATE_COMMENT, etIgateComment.getText().toString());
         Prefs.putBool(p, Prefs.IGATE_RF_TX, cbIgateRfTx.isChecked());
+        Prefs.put(p, Prefs.IGATE_MAX_HOPS, etIgateMaxHops.getText().toString().trim());
+        Prefs.put(p, Prefs.IGATE_FILTER_KM, etIgateFilterKm.getText().toString().trim());
+        Prefs.put(p, Prefs.IGATE_GLOBAL_INTERVAL,
+                etIgateGlobalInterval.getText().toString().trim());
+        Prefs.putBool(p, Prefs.IGATE_WHITELIST, cbIgateWhitelist.isChecked());
+        Prefs.putBool(p, Prefs.IGATE_BLACKLIST, cbIgateBlacklist.isChecked());
         Prefs.put(p, Prefs.AUTO_REPLY_TEXT, etAutoReply.getText().toString());
         Prefs.put(p, Prefs.AUTO_REPLY_DELAY_SECONDS,
                 String.valueOf(currentAutoReplyDelaySeconds()));

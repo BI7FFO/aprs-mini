@@ -302,8 +302,18 @@ public final class AprsIsSession {
             if (Prefs.igateEnabled(p) && Prefs.igateRfTx(p)) {
                 // Ask for local-area messages so a bidirectional iGate can
                 // consider them for RF; the filter is not an RF transmit.
-                out.write("filter m/100\r\n");
-                out.flush();
+                int km = 0;
+                try {
+                    String raw = Prefs.igateFilterKm(p).trim();
+                    if (!raw.isEmpty()) {
+                        km = Math.max(1, Math.min(1000, Integer.parseInt(raw)));
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+                if (km > 0) {
+                    out.write("filter m/" + km + "\r\n");
+                    out.flush();
+                }
             }
             s.setSoTimeout(READ_TIMEOUT_MS);
             synchronized (lock) {
