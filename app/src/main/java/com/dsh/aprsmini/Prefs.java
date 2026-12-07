@@ -104,6 +104,7 @@ public final class Prefs {
     public static final String MOTION_TIME = "motion_time";
     public static final String MOTION_HEADING = "motion_heading";
     public static final String COMPASS_OFFSET = "compass_offset";
+    public static final String COMPASS_OFFSET_VERSION = "compass_offset_version";
     public static final String SERVER = "server";
     public static final String PORT = "port";
     public static final String FUZZY = "fuzzy";

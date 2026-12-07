@@ -15,6 +15,7 @@ final class CompassHelper {
     private static SensorEventListener listener;
     private static volatile double heading = Double.NaN;
     private static volatile long updatedAt;
+    private static volatile int accuracy = -1;
 
     private CompassHelper() {
     }
@@ -29,6 +30,9 @@ final class CompassHelper {
             return;
         }
         Sensor s = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (s == null) {
+            s = sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+        }
         if (s == null) {
             s = sm.getDefaultSensor(Sensor.TYPE_ORIENTATION);
         }
@@ -50,6 +54,7 @@ final class CompassHelper {
                     SensorManager.getOrientation(rotation, orientation);
                     raw = Math.toDegrees(orientation[0]);
                 }
+                accuracy = event.accuracy;
                 if (!HeadingMath.isValid(raw)) {
                     return;
                 }
@@ -65,7 +70,8 @@ final class CompassHelper {
             }
 
             @Override
-            public void onAccuracyChanged(Sensor sensor, int accuracy) {
+            public void onAccuracyChanged(Sensor sensor, int sensorAccuracy) {
+                accuracy = sensorAccuracy;
             }
         };
         try {
@@ -75,6 +81,7 @@ final class CompassHelper {
                 listener = l;
                 heading = Double.NaN;
                 updatedAt = 0L;
+                accuracy = -1;
             }
         } catch (RuntimeException ignored) {
             manager = null;
@@ -95,6 +102,7 @@ final class CompassHelper {
         listener = null;
         heading = Double.NaN;
         updatedAt = 0L;
+        accuracy = -1;
     }
 
     static double heading() {
@@ -103,5 +111,10 @@ final class CompassHelper {
             return Double.NaN;
         }
         return heading;
+    }
+
+    /** SensorManager accuracy, or -1 when the platform did not report it. */
+    static int accuracy() {
+        return accuracy;
     }
 }

@@ -705,7 +705,8 @@ public final class LocationHelper {
             }
             if (wantMotion) {
                 bearing = HeadingHelper.resolve(context, location.getLatitude(),
-                        location.getLongitude(), location.getTime(), bearing, speed);
+                        location.getLongitude(), alt, location.getTime(), bearing, speed,
+                        location.hasAccuracy() ? location.getAccuracy() : Double.NaN);
             }
             double acc = location.hasAccuracy() ? location.getAccuracy() : Double.NaN;
             return new Fix(location.getLatitude(), location.getLongitude(), alt, source,
@@ -964,7 +965,8 @@ public final class LocationHelper {
                         location.getLongitude(), altitude);
             }
             bearing = HeadingHelper.resolve(context, location.getLatitude(),
-                    location.getLongitude(), location.getTime(), bearing, speed);
+                    location.getLongitude(), altitude, location.getTime(), bearing, speed,
+                    location.hasAccuracy() ? location.getAccuracy() : Double.NaN);
             double acc = location.hasAccuracy() ? location.getAccuracy() : Double.NaN;
             Fix fix = smoothAutomaticAltitude(new Fix(location.getLatitude(),
                     location.getLongitude(), altitude, altitudeSource, speed, bearing,

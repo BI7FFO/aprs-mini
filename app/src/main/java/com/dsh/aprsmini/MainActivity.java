@@ -3229,6 +3229,7 @@ public class MainActivity extends Activity
         } else {
             double stored = value < 0 ? value + 360.0 : value;
             Prefs.putDouble(p, Prefs.COMPASS_OFFSET, stored);
+            Prefs.putBool(p, Prefs.COMPASS_OFFSET_VERSION, true);
         }
         setCompassResetState(value != 0);
     }
