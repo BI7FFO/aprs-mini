@@ -124,9 +124,6 @@ final class StatusBarTapWatcher {
 
     private void parse(BufferedReader reader) throws IOException {
         boolean down = false;
-        boolean hasStart = false;
-        boolean seenX = false;
-        boolean seenY = false;
         long downAt = 0;
         int lastX = 0;
         int lastY = 0;
@@ -137,19 +134,14 @@ final class StatusBarTapWatcher {
             if (line.contains("ABS_MT_TRACKING_ID")) {
                 if (line.trim().endsWith("ffffffff")) {
                     if (down) {
-                        maybeTap(downAt, downX, downY, lastX, lastY,
-                                hasStart && seenX && seenY);
+                        down = false;
+                        maybeTap(downAt, downX, downY, lastX, lastY);
                     }
-                    down = false;
-                    hasStart = false;
-                    seenX = false;
-                    seenY = false;
                 } else if (!down) {
                     down = true;
                     downAt = System.currentTimeMillis();
                     downX = lastX;
                     downY = lastY;
-                    hasStart = seenX && seenY;
                 }
                 continue;
             }
@@ -160,46 +152,24 @@ final class StatusBarTapWatcher {
                     downAt = System.currentTimeMillis();
                     downX = lastX;
                     downY = lastY;
-                    hasStart = seenX && seenY;
                 } else if (!pressed && down) {
-                    maybeTap(downAt, downX, downY, lastX, lastY,
-                            hasStart && seenX && seenY);
                     down = false;
-                    hasStart = false;
-                    seenX = false;
-                    seenY = false;
+                    maybeTap(downAt, downX, downY, lastX, lastY);
                 }
                 continue;
             }
             if (line.contains("ABS_MT_POSITION_X")) {
                 lastX = hexValue(line);
-                seenX = true;
-                if (down && !hasStart && seenY) {
-                    downX = lastX;
-                    downY = lastY;
-                    hasStart = true;
-                }
             } else if (line.contains("ABS_MT_POSITION_Y")) {
                 lastY = hexValue(line);
-                seenY = true;
-                if (down && !hasStart && seenX) {
-                    downX = lastX;
-                    downY = lastY;
-                    hasStart = true;
-                }
             }
         }
         if (down) {
-            maybeTap(downAt, downX, downY, lastX, lastY,
-                    hasStart && seenX && seenY);
+            maybeTap(downAt, downX, downY, lastX, lastY);
         }
     }
 
-    private void maybeTap(long downAt, int downX, int downY, int upX, int upY,
-                          boolean validStart) {
-        if (!validStart) {
-            return;
-        }
+    private void maybeTap(long downAt, int downX, int downY, int upX, int upY) {
         long duration = System.currentTimeMillis() - downAt;
         if (duration > TAP_MAX_MS) {
             return;
@@ -207,9 +177,7 @@ final class StatusBarTapWatcher {
         if (Math.abs(upX - downX) + Math.abs(upY - downY) > TAP_MAX_SLOP_PX) {
             return;
         }
-        // Both endpoints must really be in the status-bar strip.  Previously
-        // an uninitialised downY=0 made every tap look like a status-bar tap.
-        if (downY > statusBarPx || upY > statusBarPx) {
+        if (downY > statusBarPx && upY > statusBarPx) {
             return;
         }
         Listener l = listener;
