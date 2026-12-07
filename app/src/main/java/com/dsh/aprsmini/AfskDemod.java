@@ -94,6 +94,11 @@ public final class AfskDemod {
      *         otherwise {@code null}
      */
     public String feed(short sample) {
+        return feed((double) sample);
+    }
+
+    /** Feeds one already-filtered (double) sample. */
+    public String feed(double sample) {
         ring[ringHead] = sample;
         ringHead = (ringHead + 1) % window;
         if (ringFill < window) {
