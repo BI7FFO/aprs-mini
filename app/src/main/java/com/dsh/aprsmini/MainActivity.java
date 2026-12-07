@@ -1480,7 +1480,7 @@ public class MainActivity extends Activity
             return;
         }
         if (!AprsPacket.isValidAddressee(target)) {
-            tvRemoteWarning.setText("控制呼号格式无效：请填 BI7FFO 或 BI7FFO-7，"
+            tvRemoteWarning.setText("控制呼号格式无效：请填 BG4MXH 或 BG4MXH-7，"
                     + "该遥毙消息不会工作。");
             tvRemoteWarning.setVisibility(View.VISIBLE);
             return;
