@@ -40,23 +40,31 @@ try {
     $Res = Join-Path $Build 'res'
     $ApkUnsigned = Join-Path $Build 'aprs-mini-unsigned.apk'
     $ApkAligned = Join-Path $Build 'aprs-mini-aligned.apk'
-    $ApkFinal = Join-Path $Build 'APRS-Mini-2.1.0.apk'
+    $ApkFinal = Join-Path $Build 'APRS-Mini-2.2.2.apk'
     $Dist = Join-Path $RootReal 'dist'
-    $DistFinal = Join-Path $Dist 'APRS-Mini-2.1.0.apk'
+    $DistFinal = Join-Path $Dist 'APRS-Mini-2.2.2.apk'
 
     foreach ($path in @($BuildTools, $D8Jar, $AndroidJar, $Java, $Javac)) {
         if (-not (Test-Path $path)) { throw "Missing build dependency: $path" }
     }
 
-    $Keystore = $env:APRS_KEYSTORE
-    if (-not $Keystore -or -not (Test-Path $Keystore)) {
-        throw 'Set APRS_KEYSTORE to your JKS/P12 signing key before building.'
+    # Sign with this machine's key by default (keystore/aprsmini.jks, git-ignored);
+    # the APRS_KEYSTORE* variables still override it.
+    $Keystore = if ($env:APRS_KEYSTORE) { $env:APRS_KEYSTORE } else { Join-Path $RootReal 'keystore\aprsmini.jks' }
+    if (-not (Test-Path $Keystore)) {
+        throw "Set APRS_KEYSTORE to your JKS/P12 signing key before building (looked for $Keystore)."
     }
-    if (-not $env:APRS_KEYSTORE_PASSWORD) {
-        throw 'Set APRS_KEYSTORE_PASSWORD before building.'
+    $StorePassword = $env:APRS_KEYSTORE_PASSWORD
+    if (-not $StorePassword) {
+        $PassFile = Join-Path $RootReal 'keystore\storepass.txt'
+        if (Test-Path $PassFile) { $StorePassword = (Get-Content $PassFile -Raw).Trim() }
     }
+    if (-not $StorePassword) {
+        throw 'Set APRS_KEYSTORE_PASSWORD (or create keystore\storepass.txt) before building.'
+    }
+    $env:APRS_KEYSTORE_PASSWORD = $StorePassword
     if (-not $env:APRS_KEY_PASSWORD) {
-        $env:APRS_KEY_PASSWORD = $env:APRS_KEYSTORE_PASSWORD
+        $env:APRS_KEY_PASSWORD = $StorePassword
     }
     $KeyAlias = if ($env:APRS_KEY_ALIAS) { $env:APRS_KEY_ALIAS } else { 'aprsmini' }
 
@@ -75,8 +83,8 @@ try {
         --auto-add-overlay `
         --min-sdk-version 23 `
         --target-sdk-version 34 `
-        --version-code 4 `
-        --version-name '2.1.0'
+        --version-code 7 `
+        --version-name '2.2.2'
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
     $Sources = @(Get-ChildItem (Join-Path $App 'src\main\java') -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })

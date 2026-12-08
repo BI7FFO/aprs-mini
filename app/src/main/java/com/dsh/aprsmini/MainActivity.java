@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -32,6 +33,7 @@ import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -250,6 +252,7 @@ public class MainActivity extends Activity
     private TextView btnBackgroundLocation;
     private TextView btnNotification;
     private TextView btnStorage;
+    private TextView btnRoot;
     private TextView tvPermissionStatus;
     private TextView tvGpl;
     private TextView tvLegalNotice;
@@ -323,10 +326,32 @@ public class MainActivity extends Activity
         setContentView(R.layout.activity_main);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         p = Prefs.sp(this);
-        boolean wasIgateOnColdStart = coldStart && Prefs.igateEnabled(p);
+        // Opening the app clears the "swiped away" state, so the watchdogs may
+        // bring the services back again.
+        if (Prefs.servicesSuspended(p)) {
+            Prefs.putBool(p, Prefs.SUSPENDED, false);
+        }
+        // Opening the app is a chance to re-arm the watchdog and to bring the
+        // services back immediately (a foreground start is always allowed here).
+        if (KeepAlive.needed(this)) {
+            KeepAlive.arm(this, 5000L);
+        } else {
+            KeepAlive.sync(this);
+        }
+        boolean igateWasOn = coldStart && Prefs.igateEnabled(p);
+        // Default policy is still "cold start keeps iGate off"; always-on
+        // stations can opt into restoring it.
+        boolean igateRemembered = igateWasOn && Prefs.igateRemember(p);
+        boolean wasIgateOnColdStart = igateWasOn && !igateRemembered;
         if (wasIgateOnColdStart) {
             p.edit().putBoolean(Prefs.IGATE_ENABLED, false)
                     .putBoolean(Prefs.IGATE_PAUSED, false).apply();
+        }
+        // Same policy for the beacon timer: a cold start stops it unless the
+        // user opted into "remember". iGate resume re-applies its own timer.
+        if (coldStart && Prefs.timerEnabled(p) && !Prefs.timerRemember(p)) {
+            p.edit().putBoolean(Prefs.TIMER_ENABLED, false)
+                    .putLong(Prefs.NEXT_SEND_AT, 0L).apply();
         }
         pendingMessages = new PendingMessageController(main, p, this);
         recordsController = new RecordsController(this, p, main, this);
@@ -347,10 +372,37 @@ public class MainActivity extends Activity
         showPage(PAGE_HOME);
         if (wasIgateOnColdStart) {
             restoreIgateSnapshot();
+            // The snapshot restores the pre-iGate timer state; the cold-start
+            // policy still wins unless the user asked to remember the timer.
+            if (!Prefs.timerRemember(p)) {
+                p.edit().putBoolean(Prefs.TIMER_ENABLED, false)
+                        .putLong(Prefs.NEXT_SEND_AT, 0L).apply();
+            }
+            updateIgateUi();
+            refreshTimerUi();
+            refreshRemoteState();
+        } else if (igateRemembered) {
+            // Resume the station as it was. Re-assert the locked iGate config
+            // (SSID 10, /r icon, network+audio, timer) so a resumed station can
+            // never run with half-applied settings, then bring the services up.
+            applyIgateAutoConfig();
             updateIgateUi();
             refreshRemoteState();
+            startReceiversIfNeeded();
+            AprsIsSession.get(this).reconnect();
         }
         getWindow().getDecorView().postDelayed(this::maybeAskInitialLocation, 500L);
+        // A cold start after the process was reaped leaves the stored flags on
+        // but no service behind them, and a previous swipe left the watchdogs
+        // suspended. Re-arm and bring back whatever the user has enabled.
+        KeepAlive.resume(this);
+        if (Prefs.timerEnabled(p)) {
+            startBeaconService(BeaconService.ACTION_START);
+        }
+        if (KeepAlive.audioWanted(p)) {
+            startAudioService();
+        }
+        maybeRestoreRootGrant();
     }
 
     private void bindViews() {
@@ -513,6 +565,11 @@ public class MainActivity extends Activity
         btnNotification = findViewById(R.id.btn_notification);
         btnStorage = findViewById(R.id.btn_storage);
         tvPermissionStatus = findViewById(R.id.tv_permission_status);
+        btnRoot = findViewById(R.id.btn_root);
+        if (btnRoot != null) {
+            btnRoot.setOnClickListener(v -> requestRootPermission());
+            paintRootButton(rootState);
+        }
         tvGpl = findViewById(R.id.tv_gpl);
         tvLegalNotice = findViewById(R.id.tv_legal_notice);
     }
@@ -1901,7 +1958,7 @@ public class MainActivity extends Activity
         try {
             name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            name = "2.1.0";
+            name = "2.2.2";
         }
         tvVersion.setText("APRS 迷你信标 " + name + " · APRS Mini");
     }
@@ -4177,26 +4234,208 @@ public class MainActivity extends Activity
         });
     }
 
+    /**
+     * "关闭电池优化" has to reach the OEM screen: the platform request intent is
+     * a no-op on ColorOS and friends, where the real switch lives in
+     * Settings > Battery > Advanced settings > 耗电异常优化 (or the ROM's
+     * equivalent). Try the vendor component, then root (the ROM keeps those
+     * activities unexported), then the generic settings pages.
+     */
     private void requestIgnoreBatteryOptimizations() {
         if (Build.VERSION.SDK_INT < 23) {
             Toast.makeText(this, "当前系统不需要此设置", Toast.LENGTH_SHORT).show();
             return;
         }
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-            Toast.makeText(this, "电池优化已关闭", Toast.LENGTH_SHORT).show();
+        ComponentName rootTarget = null;
+        for (ComponentName cn : PowerPage.candidates()) {
+            try {
+                getPackageManager().getActivityInfo(cn, 0);
+            } catch (PackageManager.NameNotFoundException e) {
+                Log.d("AprsMiniBattery", "missing " + cn);
+                continue;
+            }
+            try {
+                startActivity(new Intent().setComponent(cn));
+                Log.d("AprsMiniBattery", "opened " + cn);
+                return;
+            } catch (RuntimeException e) {
+                Log.d("AprsMiniBattery", "denied " + cn + " " + e.getClass().getSimpleName());
+                if (rootTarget == null) {
+                    rootTarget = cn;
+                }
+            }
+        }
+        boolean rootReady = rootState == RootHelper.State.GRANTED
+                || Prefs.getBool(p, Prefs.ROOT_GRANTED, false);
+        Log.d("AprsMiniBattery", "rootTarget=" + rootTarget + " rootReady=" + rootReady);
+        if (rootTarget != null && rootReady) {
+            final ComponentName target = rootTarget;
+            Toast.makeText(this, "正在打开系统耗电设置…", Toast.LENGTH_SHORT).show();
+            Log.d("AprsMiniBattery", "root start " + target.flattenToString());
+            io.execute(() -> RootHelper.startActivityAsRoot(target.flattenToString()));
             return;
         }
+        if (launchSetting(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) {
+            return;
+        }
+        if (launchSetting(Settings.ACTION_BATTERY_SAVER_SETTINGS)) {
+            return;
+        }
+        showKeepAliveGuide();
+    }
+
+    private boolean launchSetting(String action) {
         try {
-            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:" + getPackageName()));
-            startActivity(i);
+            startActivity(new Intent(action));
+            return true;
         } catch (RuntimeException e) {
-            try {
-                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            } catch (RuntimeException e2) {
-                openAppDetails();
-            }
+            return false;
+        }
+    }
+
+    /**
+     * Vendor power managers (ColorOS in particular) kill foreground services
+     * even after the battery-optimization switch, so spell out the three
+     * switches that actually matter instead of sending the user to one screen.
+     */
+    private void showKeepAliveGuide() {
+        new AlertDialog.Builder(this)
+                .setTitle("后台保活设置")
+                .setMessage("定时发送和音频/iGate 都靠前台服务常驻。国产系统会在耗电管理和"
+                        + "自启动里再压一层，三处都放开才稳：\n\n"
+                        + "1. 电池：设置 → 电池 → 应用耗电管理（OPPO/一加/realme 叫“耗电保护”）"
+                        + " → 本应用 → 允许后台活动 / 不限制\n"
+                        + "2. 自启动：设置 → 应用管理 → 自启动（ColorOS 也在“权限管理 → 自启动”）"
+                        + " → 允许本应用\n"
+                        + "3. 最近任务：多任务卡片向下拉，给本应用加锁，免得一键清理带走\n\n"
+                        + "改完回来看这里：如果仍显示“受优化”，说明第 1 步没生效。\n"
+                        + "App 内已经有看门狗兜底，但这三步不做，系统强行停止后谁都救不回来。")
+                .setPositiveButton("去电池设置", (d, w) -> {
+                    if (!launchSetting(Settings.ACTION_BATTERY_SAVER_SETTINGS)) {
+                        openAppDetails();
+                    }
+                })
+                .setNeutralButton("应用详情", (d, w) -> openAppDetails())
+                .setNegativeButton("知道了", null)
+                .show();
+    }
+
+    // Root is requested only through plain "su" (Magisk). Shizuku is
+    // deliberately not supported: the keep-alive needs a real root shell.
+    private RootHelper.State rootState = RootHelper.State.UNKNOWN;
+
+    /**
+     * Re-checks a grant remembered from a previous launch. A remembered grant
+     * means Magisk already allowed this app, so the probe does not pop a prompt.
+     */
+    private void maybeRestoreRootGrant() {
+        if (btnRoot == null || !Prefs.getBool(p, Prefs.ROOT_GRANTED, false)) {
+            return;
+        }
+        io.execute(() -> {
+            RootHelper.State state = RootHelper.check();
+            main.post(() -> applyRootState(state, false));
+        });
+    }
+
+    /**
+     * Paints the whole button, not just the label: amber when untouched, green
+     * once granted, red when denied, grey when the phone has no root.
+     */
+    private void paintRootButton(RootHelper.State state) {
+        if (btnRoot == null) {
+            return;
+        }
+        if (state == RootHelper.State.GRANTED) {
+            // Match the other permission buttons exactly.
+            btnRoot.setBackgroundResource(R.drawable.bg_light_btn);
+            btnRoot.setBackgroundTintList(null);
+            btnRoot.setTextColor(getColor(R.color.green));
+            btnRoot.setAlpha(1f);
+            return;
+        }
+        int background;
+        int foreground;
+        switch (state) {
+            case DENIED:
+                background = getColor(R.color.red);
+                foreground = getColor(R.color.white);
+                break;
+            case NO_ROOT:
+                background = Color.parseColor("#D5D7DD");
+                foreground = Color.parseColor("#4B4F55");
+                break;
+            default:
+                background = getColor(R.color.amber);
+                foreground = getColor(R.color.white);
+                break;
+        }
+        btnRoot.setBackgroundResource(R.drawable.bg_primary_btn);
+        btnRoot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(background));
+        btnRoot.setTextColor(foreground);
+        btnRoot.setAlpha(1f);
+    }
+
+    /**
+     * Asks Magisk for root. The first call pops the system prompt; a timeout
+     * means the phone has no usable root, and the button turns grey.
+     */
+    private void requestRootPermission() {
+        if (btnRoot == null) {
+            return;
+        }
+        btnRoot.setEnabled(false);
+        btnRoot.setText("正在请求 root…");
+        io.execute(() -> {
+            RootHelper.State state = RootHelper.check();
+            main.post(() -> applyRootState(state, true));
+        });
+    }
+
+    private void applyRootState(RootHelper.State state, boolean fromUserAction) {
+        if (btnRoot == null) {
+            return;
+        }
+        rootState = state;
+        paintRootButton(state);
+        switch (state) {
+            case GRANTED:
+                Prefs.putBool(p, Prefs.ROOT_GRANTED, true);
+                btnRoot.setText("root 权限（已授权，后台已放开）");
+                btnRoot.setEnabled(true);
+                btnRoot.setAlpha(1f);
+                io.execute(() -> {
+                    boolean ok = RootHelper.applyKeepAlive(this, fromUserAction);
+                    // A grant remembered from an older build has no watchdog
+                    // yet, so install it on restore as well.
+                    RootHelper.installWatchdog(this);
+                    if (fromUserAction) {
+                        main.post(() -> Toast.makeText(this,
+                                ok ? "已用 root 放开后台限制，并安装 root 守护"
+                                        : "root 已授权，但放开后台限制失败",
+                                Toast.LENGTH_LONG).show());
+                    }
+                });
+                break;
+            case DENIED:
+                Prefs.putBool(p, Prefs.ROOT_GRANTED, false);
+                btnRoot.setText("root 权限已被拒绝");
+                // Still clickable: a click re-checks whether the user has
+                // granted it in Magisk meanwhile.
+                btnRoot.setEnabled(true);
+                btnRoot.setAlpha(1f);
+                io.execute(RootHelper::stopWatchdog);
+                break;
+            case NO_ROOT:
+            default:
+                Prefs.putBool(p, Prefs.ROOT_GRANTED, false);
+                btnRoot.setText("本机无 root 权限");
+                btnRoot.setEnabled(true);
+                btnRoot.setAlpha(1f);
+                if (fromUserAction) {
+                    Toast.makeText(this, "本机无 root 权限", Toast.LENGTH_SHORT).show();
+                }
+                break;
         }
     }
 

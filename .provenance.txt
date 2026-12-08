@@ -1,0 +1,42 @@
+repo: https://github.com/Liuli-Lumine/aprs-mini
+branch: main
+commit: e70d6464d5b5b0ed33f17194bc6dc1b22f1d2681
+commit_date: 2026-12-07T14:22:30Z
+zip_sha256: 625679351044eb3d763cb3103613ac62fc0b8f0d739cf7d136f284438fa1e564
+fetched_at: 2026-12-08T08:09:00+08:00
+built_apk: dist/APRS-Mini-2.2.2.apk (versionCode 7, versionName 2.2.2, signed with _sdk/test.jks)
+local_patches:
+  - keep-alive (2026-12-08)
+    new: KeepAlive.java, KeepAliveReceiver.java, RootHelper.java, RootKickReceiver.java
+    changed: AndroidManifest.xml (RECEIVE_BOOT_COMPLETED, alarm/boot receiver,
+      exported token-guarded root-kick receiver),
+      BeaconService.java (running flag, watchdog arm, root keep-alive refresh),
+      AudioReceiveService.java (running flag, watchdog, root refresh, mic retry
+      with backoff instead of stopSelf),
+      MainActivity.java (cold-start service takeover, ColorOS keep-alive guide,
+      root permission button and state machine),
+      Prefs.java (ROOT_GRANTED / ROOT_TOKEN / ROOT_LAST_APPLY),
+      res/layout/activity_main.xml (btn_root + tv_root_hint),
+      PowerPage.java (per-ROM power-manager screen candidates),
+      AndroidManifest.xml (queries for vendor power packages),
+      README.md (后台保活 + root 保活)
+  - exhaustive-decode (2026-12-08)
+    changed: AudioRx.java (optional 1.x-style 1.8 s window exhaustive decoder,
+      live switch with the checkbox),
+      res/layout/activity_main.xml (cb_exhaustive + tv_exhaustive_hint under
+      cb_audio_parse; cb_igate_remember + hint under the iGate switch comment),
+      SettingsBinder.java (bind/load/save the exhaustive flag),
+      Prefs.java (EXHAUSTIVE, IGATE_REMEMBER and TIMER_REMEMBER keys + accessors),
+      res/layout/activity_main.xml (cb_timer_remember under the interval note),
+      MainActivity.java (cold-start timer/iGate keep-or-disable branches,
+      re-assert of locked iGate config on resume),
+      tools/AfskSelfTest.java (exhaustive window decode case),
+      README.md (穷举解析)
+  - everything else is byte-identical to upstream @ above commit
+note: build/ and dist/ are local build output.
+
+local_resign (2026-12-08):
+  - merged into Liuli-Lumine/aprs-mini on top of e70d646
+  - rebuilt with build.ps1 and signed with keystore/aprsmini.jks (alias aprsmini)
+  - dist/APRS-Mini-2.2.2.apk in the zip was signed with _sdk/test.jks and was
+    replaced by the local-key build (versionCode 7, versionName 2.2.2)

@@ -27,6 +27,7 @@ public class AfskSelfTest {
                 + "中文注释 test 1234567890 中文注释 test 1234567890");
         backToBack();
         attenuated();
+        exhaustiveWindow();
         silence();
 
         System.out.println();
@@ -62,6 +63,29 @@ public class AfskSelfTest {
         String tnc2 = "BG4MXH-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 noisy";
         short[] pcm = Afsk1200.modulate(tnc2, 48000, 200, 40);
         check("衰减到 1/4 并叠加噪声", decode(pcm, 0.25, 900), tnc2);
+    }
+
+    /**
+     * The optional exhaustive decoder rescans a 1.8 s window out of the raw
+     * ring; this reproduces that window (packet buried in light noise).
+     */
+    private static void exhaustiveWindow() {
+        String tnc2 = "BG4MXH-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 window";
+        short[] pcm = Afsk1200.modulate(tnc2, 48000, 200, 40);
+        short[] window = new short[48000 * 18 / 10];
+        Random random = new Random(3);
+        for (int i = 0; i < window.length; i++) {
+            window[i] = (short) (random.nextInt(80) - 40);
+        }
+        int offset = 9600;
+        for (int i = 0; i < pcm.length && offset + i < window.length; i++) {
+            int v = window[offset + i] + (int) (pcm[i] * 0.5);
+            window[offset + i] = (short) Math.max(Short.MIN_VALUE,
+                    Math.min(Short.MAX_VALUE, v));
+        }
+        String got = Afsk1200.demodulate(window, 48000);
+        report("穷举窗口解码（1.8 s 含噪）", tnc2.equals(got),
+                String.valueOf(got), tnc2);
     }
 
     private static void silence() {

@@ -269,7 +269,7 @@ public final class AprsIsSession {
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(
                     s.getOutputStream(), StandardCharsets.UTF_8));
             out.write("user " + loginCall + " pass " + passcode
-                    + " vers APRSMini 2.1\r\n");
+                    + " vers APRSMini 2.2\r\n");
             out.flush();
 
             long deadline = System.currentTimeMillis() + LOGIN_TIMEOUT_MS;

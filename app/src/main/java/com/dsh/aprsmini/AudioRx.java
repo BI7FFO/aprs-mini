@@ -24,6 +24,9 @@ public final class AudioRx {
     private static final int SR = Afsk1200.SAMPLE_RATE;
     /** Squelch hang time: keeps decoding after the level dips mid-packet. */
     private static final long HANG_MS = 500L;
+    /** Exhaustive mode keeps the 1.x window and cadence exactly. */
+    private static final int WINDOW_SAMPLES = SR * 18 / 10;
+    private static final long DECODE_EVERY_SAMPLES = SR * 7 / 10;
     /** 48 kHz 6 dB de-emphasis + band-pass FIR from APRSdroid/javAX25. */
     private static final double[] APRSDROID_48K = {
             -0.005028936, -0.01090705, -0.0168068, -0.02230031,
@@ -46,6 +49,10 @@ public final class AudioRx {
     private volatile boolean running;
     private Thread thread;
     private AudioRecord recorder;
+
+    /** Dedupe window: the same frame may be decoded by several windows. */
+    private String lastPacket = "";
+    private long lastPacketAt;
 
     public AudioRx(Context context, Listener listener) {
         this.context = context.getApplicationContext();
@@ -107,15 +114,21 @@ public final class AudioRx {
         double[] filterState = new double[APRSDROID_48K.length];
         int filterPos = 0;
         short[] chunk = new short[1024];
-        java.util.List<String> packets = new java.util.ArrayList<>();
+
+        // Exhaustive mode: raw ring plus the 1.x window bookkeeping.
+        short[] windowRing = new short[SR * 3];
+        int windowPos = 0;
+        long totalSamples = 0;
+        long sinceDecode = 0;
+
         double dc = 0;
         long lastLevelAt = 0;
         long lastThresholdAt = 0;
-        float threshold = Prefs.squelch(Prefs.sp(context));
+        SharedPreferences prefs = Prefs.sp(context);
+        float threshold = Prefs.squelch(prefs);
+        boolean exhaustive = Prefs.exhaustive(prefs);
         long hangUntil = 0;
         boolean squelchOpen = false;
-        String lastPacket = "";
-        long lastPacketAt = 0;
 
         while (running) {
             int read;
@@ -131,7 +144,14 @@ public final class AudioRx {
             for (int i = 0; i < read; i++) {
                 short s = chunk[i];
                 sum += (double) s * s;
+                // Raw ring: exhaustive mode decodes a 1.8 s window out of it.
+                windowRing[windowPos] = s;
+                windowPos++;
+                if (windowPos == windowRing.length) {
+                    windowPos = 0;
+                }
             }
+            totalSamples += read;
             long now = System.currentTimeMillis();
             double rms = Math.sqrt(sum / (double) read);
             double dbfs = rms <= 1.0 ? -90.0 : 20.0 * Math.log10(rms / 32768.0);
@@ -139,7 +159,16 @@ public final class AudioRx {
 
             if (now - lastThresholdAt >= THRESHOLD_REFRESH_MS) {
                 lastThresholdAt = now;
-                threshold = Prefs.squelch(Prefs.sp(context));
+                threshold = Prefs.squelch(prefs);
+                boolean wanted = Prefs.exhaustive(prefs);
+                if (wanted != exhaustive) {
+                    exhaustive = wanted;
+                    demod.reset();
+                    filteredDemod.reset();
+                    java.util.Arrays.fill(filterState, 0);
+                    filterPos = 0;
+                    sinceDecode = 0;
+                }
             }
             if (level >= threshold) {
                 hangUntil = now + HANG_MS;
@@ -150,6 +179,7 @@ public final class AudioRx {
                 filteredDemod.reset();
                 java.util.Arrays.fill(filterState, 0);
                 filterPos = 0;
+                dc = 0;
             }
             squelchOpen = active;
 
@@ -159,17 +189,27 @@ public final class AudioRx {
                 main.post(() -> listener.onLevel(reported));
             }
 
-            if (active) {
-                packets.clear();
+            if (exhaustive) {
+                // The 1.x receiver rescanned a 1.8 s window every 0.7 s and let
+                // demodulate() try every phase / tone offset / window fraction.
+                sinceDecode += read;
+                if (totalSamples >= WINDOW_SAMPLES && sinceDecode >= DECODE_EVERY_SAMPLES) {
+                    sinceDecode = 0;
+                    String packet = exhaustiveDecode(windowRing, windowPos);
+                    if (packet != null && !packet.isEmpty()) {
+                        emit(packet);
+                    }
+                }
+            } else if (active) {
                 for (int i = 0; i < read; i++) {
                     // One-pole DC blocker: microphones and AGC both can bias the
-                    // correlator, which would otherwise skew mark/space powers.
+                    // correlator, which would otherwise skew tone powers.
                     dc += (chunk[i] - dc) * 0.0005;
                     double sample = Math.max(Short.MIN_VALUE,
                             Math.min(Short.MAX_VALUE, chunk[i] - dc));
                     String raw = demod.feed(sample);
                     if (raw != null && !raw.isEmpty()) {
-                        packets.add(raw);
+                        emit(raw);
                     }
 
                     filterState[filterPos] = sample;
@@ -187,17 +227,7 @@ public final class AudioRx {
                     }
                     String extra = filteredDemod.feed(filtered);
                     if (extra != null && !extra.isEmpty()) {
-                        packets.add(extra);
-                    }
-                }
-                for (int i = 0; i < packets.size(); i++) {
-                    String packet = packets.get(i);
-                    long t = System.currentTimeMillis();
-                    if (!packet.equals(lastPacket) || t - lastPacketAt > 4000L) {
-                        lastPacket = packet;
-                        lastPacketAt = t;
-                        final String p = packet;
-                        main.post(() -> listener.onPacket(p));
+                        emit(extra);
                     }
                 }
             }
@@ -211,6 +241,40 @@ public final class AudioRx {
         } catch (RuntimeException ignored) {
         }
         recorder = null;
+    }
+
+    /** Posts a decoded frame, dropping repeats seen within four seconds. */
+    private void emit(String packet) {
+        long t = System.currentTimeMillis();
+        if (packet.equals(lastPacket) && t - lastPacketAt <= 4000L) {
+            return;
+        }
+        lastPacket = packet;
+        lastPacketAt = t;
+        final String p = packet;
+        main.post(() -> listener.onPacket(p));
+    }
+
+    /**
+     * Exhaustive decode: copies the newest 1.8 s window out of the ring and lets
+     * {@link Afsk1200#demodulate} try every phase, tone offset and window
+     * fraction (the 1.x behaviour) instead of the streaming demodulator.
+     */
+    private static String exhaustiveDecode(short[] ring, int writePos) {
+        int count = Math.min(WINDOW_SAMPLES, ring.length);
+        short[] window = new short[count];
+        int start = writePos - count;
+        while (start < 0) {
+            start += ring.length;
+        }
+        for (int i = 0; i < count; i++) {
+            window[i] = ring[(start + i) % ring.length];
+        }
+        try {
+            return Afsk1200.demodulate(window, SR);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private AudioRecord openRecord(int bufferSize) {

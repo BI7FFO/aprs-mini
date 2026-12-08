@@ -34,6 +34,13 @@ public final class Prefs {
     public static final String USE_NETWORK = "use_network";
     public static final String USE_AUDIO = "use_audio";
     public static final String AUDIO_PARSE = "audio_parse";
+    public static final String EXHAUSTIVE = "exhaustive_decode";
+    /** Keep iGate enabled across a cold start (always-on stations only). */
+    public static final String IGATE_REMEMBER = "igate_remember";
+    /** Keep the beacon timer enabled across a cold start. */
+    public static final String TIMER_REMEMBER = "timer_remember";
+    /** Set when the user swipes the app away; blocks watchdog resurrection. */
+    public static final String SUSPENDED = "services_suspended";
     public static final String SQUELCH = "squelch";
     public static final String MSG_DRAFT_TO = "msg_draft_to";
     public static final String MSG_DRAFT_TEXT = "msg_draft_text";
@@ -132,6 +139,11 @@ public final class Prefs {
     public static final String DEF_THRESHOLD = "50";
     public static final String DEF_RADIUS = "500";
     public static final String DEF_STATUS = "尚未发送。首次使用请先在“设置”中填写呼号。";
+
+    /** Root keep-alive: remembered grant, per-install kick token, last apply. */
+    public static final String ROOT_GRANTED = "root_granted";
+    public static final String ROOT_TOKEN = "root_token";
+    public static final String ROOT_LAST_APPLY = "root_last_apply";
 
     private Prefs() {
     }
@@ -308,6 +320,11 @@ public final class Prefs {
         return p.getBoolean(AUDIO_PARSE, false);
     }
 
+    /** Exhaustive decoder: slower, but tolerates mic-level distortion better. */
+    public static boolean exhaustive(SharedPreferences p) {
+        return p.getBoolean(EXHAUSTIVE, false);
+    }
+
     /** Decode threshold on the 0..1 microphone level scale (squelch). */
     public static float squelch(SharedPreferences p) {
         float value = p.getFloat(SQUELCH, LevelMeterView.DECODE_THRESHOLD);
@@ -425,6 +442,11 @@ public final class Prefs {
         return p.getBoolean(IGATE_ENABLED, false);
     }
 
+    /** Always-on stations may keep iGate enabled across a cold start. */
+    public static boolean igateRemember(SharedPreferences p) {
+        return p.getBoolean(IGATE_REMEMBER, false);
+    }
+
     public static String igateInterval(SharedPreferences p) {
         return p.getString(IGATE_INTERVAL, DEF_IGATE_INTERVAL);
     }
@@ -524,6 +546,16 @@ public final class Prefs {
 
     public static boolean timerEnabled(SharedPreferences p) {
         return p.getBoolean(TIMER_ENABLED, false);
+    }
+
+    /** Keep the beacon timer running across a cold start. */
+    public static boolean timerRemember(SharedPreferences p) {
+        return p.getBoolean(TIMER_REMEMBER, false);
+    }
+
+    /** True while the user has swiped the app away and services must stay down. */
+    public static boolean servicesSuspended(SharedPreferences p) {
+        return p.getBoolean(SUSPENDED, false);
     }
 
     public static String interval(SharedPreferences p) {

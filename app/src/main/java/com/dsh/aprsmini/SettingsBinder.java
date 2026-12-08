@@ -83,6 +83,8 @@ final class SettingsBinder {
     private CheckBox cbOnlineAlt;
     private CheckBox cbAutoGeoid;
     private CheckBox cbIgate;
+    private CheckBox cbIgateRemember;
+    private CheckBox cbTimerRemember;
     private EditText etIgateCooldown;
     private EditText etIgateInterval;
     private EditText etIgateComment;
@@ -112,6 +114,7 @@ final class SettingsBinder {
     private CheckBox cbUseNetwork;
     private CheckBox cbUseAudio;
     private CheckBox cbAudioParse;
+    private CheckBox cbExhaustive;
     private EditText etPreCarrier;
 
     SettingsBinder(Activity activity, SharedPreferences p, Host host) {
@@ -134,6 +137,8 @@ final class SettingsBinder {
         cbOnlineAlt = activity.findViewById(R.id.cb_online_alt);
         cbAutoGeoid = activity.findViewById(R.id.cb_auto_geoid);
         cbIgate = activity.findViewById(R.id.cb_igate);
+        cbIgateRemember = activity.findViewById(R.id.cb_igate_remember);
+        cbTimerRemember = activity.findViewById(R.id.cb_timer_remember);
         etIgateCooldown = activity.findViewById(R.id.et_igate_cooldown);
         etIgateInterval = activity.findViewById(R.id.et_igate_interval);
         etIgateComment = activity.findViewById(R.id.et_igate_comment);
@@ -163,6 +168,7 @@ final class SettingsBinder {
         cbUseNetwork = activity.findViewById(R.id.cb_use_network);
         cbUseAudio = activity.findViewById(R.id.cb_use_audio);
         cbAudioParse = activity.findViewById(R.id.cb_audio_parse);
+        cbExhaustive = activity.findViewById(R.id.cb_exhaustive);
         etPreCarrier = activity.findViewById(R.id.et_precarrier);
     }
 
@@ -368,6 +374,21 @@ final class SettingsBinder {
                 }
             }
         });
+        cbExhaustive.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!host.isSuppressed()) {
+                Prefs.putBool(p, Prefs.EXHAUSTIVE, isChecked);
+            }
+        });
+        cbIgateRemember.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!host.isSuppressed()) {
+                Prefs.putBool(p, Prefs.IGATE_REMEMBER, isChecked);
+            }
+        });
+        cbTimerRemember.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!host.isSuppressed()) {
+                Prefs.putBool(p, Prefs.TIMER_REMEMBER, isChecked);
+            }
+        });
         etPreCarrier.addTextChangedListener(new SimpleWatcher() {
             @Override
             public void afterTextChanged(Editable s) {
@@ -495,6 +516,7 @@ final class SettingsBinder {
         cbUseNetwork.setChecked(useNetwork);
         cbUseAudio.setChecked(useAudio);
         cbAudioParse.setChecked(Prefs.audioParse(p));
+        cbExhaustive.setChecked(Prefs.exhaustive(p));
         etPreCarrier.setText(Prefs.preCarrier(p));
         host.updateAudioControls(useAudio);
         etCallsign.setText(Prefs.callsign(p));
@@ -513,6 +535,8 @@ final class SettingsBinder {
         cbMsgNotify.setChecked(Prefs.msgNotifyEnabled(p));
         cbParseOnlyOwn.setChecked(Prefs.parseOnlyOwnMessagesEnabled(p));
         cbIgate.setChecked(Prefs.igateEnabled(p));
+        cbIgateRemember.setChecked(Prefs.igateRemember(p));
+        cbTimerRemember.setChecked(Prefs.timerRemember(p));
         etIgateCooldown.setText(String.valueOf(Prefs.igateCooldownSeconds(p)));
         etIgateInterval.setText(Prefs.igateInterval(p));
         etIgateComment.setText(Prefs.igateComment(p));
@@ -555,6 +579,7 @@ final class SettingsBinder {
         Prefs.put(p, Prefs.FUZZY_RADIUS, etFuzzyRadius.getText().toString().trim());
         Prefs.putBool(p, Prefs.ONLINE_ALT, cbOnlineAlt.isChecked());
         Prefs.putBool(p, Prefs.AUDIO_PARSE, cbAudioParse.isChecked());
+        Prefs.putBool(p, Prefs.EXHAUSTIVE, cbExhaustive.isChecked());
         Prefs.putBool(p, Prefs.MSG_DELAY_ENABLED, cbMessageDelay.isChecked());
         int delay = currentMessageDelaySeconds();
         Prefs.put(p, Prefs.MSG_DELAY_SECONDS, String.valueOf(delay));
@@ -563,6 +588,8 @@ final class SettingsBinder {
         Prefs.putBool(p, Prefs.MSG_NOTIFY_ENABLED, cbMsgNotify.isChecked());
         Prefs.putBool(p, Prefs.PARSE_ONLY_OWN_MESSAGES, cbParseOnlyOwn.isChecked());
         Prefs.putBool(p, Prefs.IGATE_ENABLED, cbIgate.isChecked());
+        Prefs.putBool(p, Prefs.IGATE_REMEMBER, cbIgateRemember.isChecked());
+        Prefs.putBool(p, Prefs.TIMER_REMEMBER, cbTimerRemember.isChecked());
         Prefs.put(p, Prefs.IGATE_COOLDOWN_SECONDS,
                 String.valueOf(host.currentIgateCooldownSeconds()));
         Prefs.put(p, Prefs.IGATE_INTERVAL,

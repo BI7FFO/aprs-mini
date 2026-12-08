@@ -41,6 +41,13 @@ public class BeaconService extends Service {
     private static final int REQUEST_OPEN = 4101;
     private static final int REQUEST_STOP = 4103;
 
+    /** Lets {@link KeepAliveReceiver} skip services that are already alive. */
+    private static volatile boolean running;
+
+    static boolean isRunning() {
+        return running;
+    }
+
     private SharedPreferences prefs;
     private Handler handler;
     private Runnable tickRunnable;
@@ -62,6 +69,14 @@ public class BeaconService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        if (prefs != null && Prefs.servicesSuspended(prefs)) {
+            // A sticky restart after the user swiped the app away: stay down.
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!ACTION_STOP.equals(action)) {
+            reapplyRootKeepAlive();
+        }
         if (ACTION_STOP.equals(action)) {
             if (Prefs.igateEnabled(prefs)) {
                 updateNotification("iGate 已启用，定时发送不能停止");
@@ -81,6 +96,7 @@ public class BeaconService extends Service {
             long existing = prefs.getLong(Prefs.NEXT_SEND_AT, 0L);
             nextAt = existing > now ? existing : now + intervalMs;
             scheduleAt(nextAt);
+            KeepAlive.arm(this);
             return START_STICKY;
         }
 
@@ -94,6 +110,7 @@ public class BeaconService extends Service {
             acquireTimerWakeLock();
             nextAt = System.currentTimeMillis() + intervalSeconds() * 1000L;
             scheduleAt(nextAt);
+            KeepAlive.arm(this);
             return START_STICKY;
         }
 
@@ -101,6 +118,8 @@ public class BeaconService extends Service {
         stopping = false;
         if (!prefs.getBoolean(Prefs.TIMER_ENABLED, false)) {
             stopForeground(true);
+            running = false;
+            KeepAlive.sync(this);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -111,7 +130,20 @@ public class BeaconService extends Service {
         long existing = prefs.getLong(Prefs.NEXT_SEND_AT, 0L);
         nextAt = existing > now ? existing : now + intervalMs;
         scheduleAt(nextAt);
+        KeepAlive.arm(this);
         return START_STICKY;
+    }
+
+    /**
+     * With a remembered root grant, refresh the system power whitelist and the
+     * active standby bucket; the call itself is throttled inside RootHelper.
+     */
+    private void reapplyRootKeepAlive() {
+        if (prefs == null || !Prefs.getBool(prefs, Prefs.ROOT_GRANTED, false)) {
+            return;
+        }
+        final Context app = getApplicationContext();
+        new Thread(() -> RootHelper.applyKeepAlive(app, false), "aprs-root-apply").start();
     }
 
     private long intervalSeconds() {
@@ -195,6 +227,8 @@ public class BeaconService extends Service {
         broadcastState(false, 0L, "定时发送已停止");
         stopForeground(true);
         foregroundStarted = false;
+        running = false;
+        KeepAlive.sync(this);
         stopSelf();
     }
 
@@ -241,6 +275,7 @@ public class BeaconService extends Service {
                 startForeground(NOTIFICATION_ID, notification);
             }
             foregroundStarted = true;
+            running = true;
         } catch (RuntimeException e) {
             Log.e(TAG, "startForeground failed", e);
             try {
@@ -248,6 +283,7 @@ public class BeaconService extends Service {
                     startForeground(NOTIFICATION_ID, notification,
                             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
                     foregroundStarted = true;
+                    running = true;
                 } else {
                     throw e;
                 }
@@ -383,12 +419,35 @@ public class BeaconService extends Service {
     }
 
     @Override
-    public void onDestroy() {
+    public void onTaskRemoved(Intent rootIntent) {
+        // Swipe-away = close the app, hard: stop the timer, drop the
+        // notification, then kill the process. Saved settings survive, so the
+        // next launch resumes the configured schedule.
         stopping = true;
+        running = false;
         if (handler != null) {
             handler.removeCallbacks(tickRunnable);
         }
         releaseTimerWakeLock();
+        stopForeground(true);
+        foregroundStarted = false;
+        stopSelf();
+        KeepAlive.suspendAndKill(this);
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
+    public void onDestroy() {
+        stopping = true;
+        running = false;
+        if (handler != null) {
+            handler.removeCallbacks(tickRunnable);
+        }
+        releaseTimerWakeLock();
+        // Vendor reapers usually SIGKILL (no onDestroy), so the routine watchdog
+        // is what brings us back; this just keeps the alarm in sync on a clean
+        // stop. A user-initiated stop already cleared TIMER_ENABLED.
+        KeepAlive.sync(this);
         super.onDestroy();
     }
 

@@ -728,6 +728,19 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="默认 60 秒。纯数字按秒；m 为分钟、h 为小时，大小写均可；其他字母不识别，s 可省略。建议不少于 60 秒，最少 10 秒。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_timer_remember"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:buttonTint="@color/green"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="记住定时状态（冷启动自动恢复）"
+                        android:textColor="@color/ink"
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -1612,6 +1625,27 @@
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 
+                    <CheckBox
+                        android:id="@+id/cb_exhaustive"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:buttonTint="@color/green"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="穷举解析（更耗电）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_exhaustive_hint"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="穷举解析在使用麦克风时效果更好，但更耗电。使用 AIOC 或其他音频输入方案建议关闭。" />
+
                     <TextView
                         android:id="@+id/tv_level_label"
                         style="@style/Widget.Label"
@@ -2160,7 +2194,28 @@
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="启用后会修改并锁定：SSID→10、图标→/r 信号塔、关闭位置模糊、开启网络和音频、自动位置、自动定时信标；呼号也会锁定。定时降频关闭，iGate 信标使用独立间隔（启用后可修改）。启用前保存主设置快照，关闭 iGate 时恢复；RF 转发、过滤、限速、名单、GATEPATH、信标音频、遥毙等 iGate 专属参数不参与快照，独立保存。冷启动时 iGate 强制关闭，需手动重新开启。iGate 自动信标不带速度和方向。建议在电台上开启繁忙禁发（BCLO），避免信道忙时发射。" />
+                        android:text="启用后会修改并锁定：SSID→10、图标→/r 信号塔、关闭位置模糊、开启网络和音频、自动位置、自动定时信标；呼号也会锁定。定时降频关闭，iGate 信标使用独立间隔（启用后可修改）。启用前保存主设置快照，关闭 iGate 时恢复；RF 转发、过滤、限速、名单、GATEPATH、信标音频、遥毙等 iGate 专属参数不参与快照，独立保存。默认冷启动时 iGate 强制关闭，需手动重新开启；勾选“记住 iGate 状态”后开机/冷启动会自动恢复（仅推荐常驻台站）。iGate 自动信标不带速度和方向。建议在电台上开启繁忙禁发（BCLO），避免信道忙时发射。" />
+
+                    <CheckBox
+                        android:id="@+id/cb_igate_remember"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:buttonTint="@color/green"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="记住 iGate 状态（冷启动自动恢复）"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_igate_remember_hint"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="仅推荐常驻台站开启。" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -3015,6 +3070,22 @@
                     </LinearLayout>
 
                     <TextView
+                        android:id="@+id/btn_root"
+                        style="@style/Widget.ActionLight"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="8dp"
+                        android:text="申请 root 权限" />
+
+                    <TextView
+                        android:id="@+id/tv_root_hint"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="root 用于把本机后台限制强行放开：加入系统省电白名单、允许后台运行、待机分组设为 active，并安装 root 守护脚本，进程被杀后自动拉起；不授权不影响其它功能。" />
+
+                    <TextView
                         android:id="@+id/tv_permission_status"
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
@@ -3041,7 +3112,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="APRS 迷你信标 2.1.0 · APRS Mini"
+                        android:text="APRS 迷你信标 2.2.2 · APRS Mini"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 

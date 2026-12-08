@@ -1,13 +1,13 @@
-# APRS 迷你信标 2.1.0
+# APRS 迷你信标 2.2.2
 
 一个面向 Android 的轻量 APRS-IS 位置信标、消息和 iGate 工具，英文名 **APRS Mini**，默认 TOCALL 为 **RSMINI**。纯原生 Java，无 AndroidX、无第三方 UI 库、无地图；后台只运行定时/音频前台服务。
 
 > **首次使用顺序**：先填写呼号，第二步设置权限，再定位和发信。权限不完整会影响定位、后台定时、通知、音频解析和记录写入。
 
-- 版本：**2.1.0**（versionCode 4）
-- 安装包：`dist/APRS-Mini-2.1.0.apk`
+- 版本：**2.2.2**（versionCode 7）
+- 安装包：`dist/APRS-Mini-2.2.2.apk`
 - 包名：`com.dsh.aprsmini`
-- 大小：约 482 KB（含全球 EGM96 1° geoid 网格）
+- 大小：约 494 KB（含全球 EGM96 1° geoid 网格）
 - 最低系统：Android 6.0（API 23）
 - 目标 SDK：34
 
@@ -18,7 +18,7 @@
 从 [GitHub Releases](https://github.com/Liuli-Lumine/aprs-mini/releases) 下载 APK，或使用本地构建产物：
 
 ```powershell
-adb install -r --no-incremental dist\APRS-Mini-2.1.0.apk
+adb install -r --no-incremental dist\APRS-Mini-2.2.2.apk
 ```
 
 ### 首次使用
@@ -109,6 +109,9 @@ NMEA MSL → GPS 高度 → 气压计补高 → Open-Meteo 在线高程
 ## 定时
 
 - 固定间隔，默认 60 秒，支持秒、m、h。
+- 冷启动时定时发送默认停止（与 iGate 同策略：后台状态不跨进程延续），需手动重新开启。
+- “发送间隔”注释下方有一个小勾选框“记住定时状态（冷启动自动恢复）”：勾选后开机/冷启动会保留定时并自动拉起信标服务；默认关闭，仅建议常驻台站使用。
+- iGate 启用期间定时由 iGate 自动配置强制开启，与上面的“记住定时状态”无关。
 - 可开启“停止时降低发送频率”，设置跳过次数和移动阈值。
 - 速度/方向手动且无“始终定位”时，会按需停止实时监听。
 - 关闭 iGate 会恢复启用前的定时状态和设置快照。
@@ -118,7 +121,7 @@ NMEA MSL → GPS 高度 → 气压计补高 → Open-Meteo 在线高程
 
 - 默认服务器 `rotate.aprs2.net:14580`，提供“测试连接”和恢复默认。
 - 自动计算标准 APRS-IS passcode，SSID 不参与。
-- 2.1.0 使用**持久 APRS-IS 会话**：
+- APRS-IS 使用**持久会话**：
   - 一条已验证的 TCP 连接同时承担收发。
   - 信标、定向消息、iGate 上传共用会话。
   - 不再每包 `connect → login → 发送 → close`。
@@ -132,11 +135,12 @@ NMEA MSL → GPS 高度 → 气压计补高 → Open-Meteo 在线高程
 
 - Bell 202 AFSK 1200 baud。
 - 主采样率 **48 kHz**，1200 baud 正好 40 个采样点/bit；发送优先 48 kHz，失败回退 44.1 kHz / 22.05 kHz。
-- 2.1.0 解调改为**流式半比特相关 + 跳变同步**：
+- 解调采用**流式半比特相关 + 跳变同步**：
   - 每个采样只计算一次 1200/2200 Hz 滑动相关窗。
   - 用归一化判决量的过零检测音调翻转，得到 NRZI 位边界。
   - 不依赖跨帧位时钟，误差不累积。
   - 同一段音频里的多帧都会尝试解出，不再只返回第一帧。
+- **穷举解析（可选，默认关闭）**：勾选“启用音频解析”下方的“穷举解析（更耗电）”后，改回 1.x 的整窗穷举 —— 每 0.7 s 取最近 1.8 s 原始音频，对 3 组音调（1200/2200、1150/2150、1250/2250 Hz）、2 种窗口比例（1.0/0.75 位）和 0~39 个采样相位逐一尝试，CRC 通过即接受。麦克风输入频偏、AGC 和削波下比流式解调更宽容；代价是底噪大时要扫完所有组合，耗电明显上升。使用 AIOC 或其他音频输入方案建议关闭。切换后当前运行的音频服务会在一秒内自动改用新模式，不必重启。
 - 解调前并联一条 APRSdroid/javAX25 风格的 **6 dB 去加重 + 带通 48 kHz FIR**；原始路径保留，两路任一解出都接受。
 - 解码后的遥毙、上传、记录和自动回复全部移出音频回调线程，避免慢磁盘/网络导致音频缓冲丢包。
 - 接收前有麦克风源和静噪处理：
@@ -203,6 +207,45 @@ Documents/aprs-mini/log/2026/12/07.log
   - 在线高程查询默认开启；关闭后不发坐标给 Open-Meteo。
 - 电池优化、系统定位、精确定位、始终允许定位、通知、存储。
 
+## 后台保活
+
+前台服务在国产系统上仍会被清理（ColorOS/HyperOS/EMUI 的耗电管理不等同于 Android 的电池优化）。除了系统设置，App 自身有三层兜底：
+
+- **看门狗闹钟**：定时发送、音频解析或 iGate 任一开启时，每 5 分钟用 `setAndAllowWhileIdle` 自检一次；进程被杀后闹钟仍在，会重新拉起对应前台服务。闹钟在服务正常停止时自动取消，不会空转。
+- **开机 / 升级恢复**：`BOOT_COMPLETED` 与 `MY_PACKAGE_REPLACED` 会重新武装闹钟并恢复用户开启的服务。
+- **冷启动接管**：重新打开 App 时若开关仍是开的，会立刻拉起服务，不必等看门狗。
+
+系统侧仍要手动放开三处，缺一不可：
+
+1. 设置 → 电池 → 应用耗电管理（OPPO/一加/realme 叫“耗电保护”）→ 本应用 → **允许后台活动 / 不限制**。
+2. 设置 → 应用管理 → **自启动**（ColorOS 在“权限管理 → 自启动”）→ 允许本应用。
+3. 最近任务里向下拉本应用卡片**加锁**，避免一键清理带走。
+
+注意：用户在系统里“强行停止”应用会连同闹钟一起清掉，这种状态只能手动重新打开，任何保活手段都无效。麦克风被抢占（来电、其它录音应用）不再是致命错误，服务会以 2/4/6…30 秒退避重试，最多 6 次，收到一个包就重置计数。
+
+### root 保活（可选，效果最直接）
+
+设置 → 后台与系统 → **申请 root 权限**（只走 Magisk 的 `su`，不接 Shizuku）。按钮状态和其它权限按钮一致：琥珀色未申请、绿色已授权、红色被拒绝、灰色无 root。授权后自动做四件事：
+
+1. `cmd deviceidle whitelist +包名`：把本应用强行加进系统省电白名单（等价于关闭电池优化，但不需要用户再点一次系统弹窗）。
+2. `cmd appops set 包名 RUN_IN_BACKGROUND allow`（含 `RUN_ANY_IN_BACKGROUND`）：放开后台运行限制。
+3. `am set-standby-bucket 包名 active` + `cmd activity set-inactive 包名 false`：待机分组固定为 active，不进入 rare/restricted。
+4. 安装 `/data/local/tmp/aprs-mini-watchdog.sh`：root 侧守护循环，每 90 秒检查一次进程；进程没了就发一条带随机 token 的 `com.dsh.aprsmini.ROOT_KICK` 广播把 App 拉起来。守护脚本只在本应用确实开着定时/音频/iGate 时才动手，平时空转不耗电。
+
+细节：
+
+- 广播接收器 `RootKickReceiver` 是导出的（root shell 才能发广播），但校验预置随机 token（存在应用私有 prefs，第三方 App 读不到），token 不对直接忽略。
+- root 守护在开机、覆盖安装、授权时自动重装；撤销授权或被拒绝时 `pkill` 并删除脚本。
+- 加白名单后 `startForegroundService` 不再受 Android 12+ 后台启动限制，这是 root 守护能真正拉起服务的前提。
+- 守护脚本单实例运行：启动时按 PID 排除自己，发现已有同类进程就退出；重复点开 App 不会重启守护（脚本内容没变时安装逻辑直接跳过）。
+- 「设置 → 后台与系统 → 关闭电池优化」直接跳厂商页面，不再依赖系统那个没人理会的请求弹窗：
+  - ColorOS / OOS / realme：`com.oplus.battery/com.oplus.powermanager.fuelgaue.IntellPowerSaveScence`，即 设置 → 电池 → 高级设置（含“耗电异常优化”“睡眠待机优化”）；老 ColorOS 回退 `com.coloros.oppoguardelf` 下的同名页。
+  - MIUI / HyperOS、EMUI / MagicOS、OriginOS、One UI、Flyme 各自有候选组件；都不在时退回系统“电池优化”列表。
+  - 这些厂商页面多数未导出，普通应用直接 startActivity 会被 `SecurityException` 拒绝，因此已授权 root 时改用 `su -c am start` 打开；没有 root 则回退系统页面。
+- 划卡（从最近任务移除）本身杀不掉守护：它是 `/data/local/tmp` 下的独立 root 进程，和 App 的任务栈无关；App 进程被划掉后 90 秒内会被拉起。若 ROM 把划卡升级成 force-stop，守护会带 `--include-stopped-packages` 发广播，尝试穿透 stopped 状态，但 force-stop 后能否启动前台服务仍取决于系统，无法 100% 保证。
+- 想彻底停掉后台，正确做法是关掉定时/音频/iGate 开关（或点通知里的“停止”），不要在最近任务里划卡——划卡只会杀掉再被守护拉起。
+- 仍然绕不过用户手动“强行停止”：force-stop 会连广播接收器一起冻住，只能重新打开 App。
+
 ## q 构造是什么
 
 q 构造是 APRS-IS 用来记录“数据包从哪种入口进入网络”的路径标记，例如 `qAC`、`qAO`、`qAR`。它通常由服务器或 IGate 添加，后面跟服务器/IGate 的呼号。
@@ -235,7 +278,8 @@ iGate 用于在射频与 APRS-IS 之间转发 APRS 数据。开启“允许 APRS
 - 启用前保存主设置快照，然后自动修改 SSID、图标、模糊、网络/音频、自动位置和定时信标
 - 关闭 iGate 时只恢复主设置快照
 - iGate 专属参数不参与快照：RF 转发、最大跳数、过滤范围、全局限速、黑白名单、GATEPATH、本台信标音频、遥毙控制、iGate 间隔/注释/同呼号冷却，均由用户独立保存
-- 冷启动时 iGate 强制关闭，并恢复主设置快照；需手动重新开启
+- 冷启动时 iGate 默认强制关闭，并恢复主设置快照；需手动重新开启
+- 常驻台站可勾选主开关注释下方的“记住 iGate 状态（冷启动自动恢复）”：开机/冷启动后保持启用，并重新套用锁定的 iGate 配置（SSID 10、/r 图标、网络+音频、定时），暂停状态也原样保留；仅推荐常驻台站开启
 
 ### 首次启用确认
 
@@ -410,26 +454,30 @@ iGate 卡片和弹窗中的说明都强调：
 
 默认 SDK 路径为 `E:\Android\sdk`，也可用 `ANDROID_SDK_ROOT` / `ANDROID_HOME` 指定。
 
+签名默认用本机密钥，不需要再手动导出环境变量：
+
+- Keystore：`keystore\aprsmini.jks`（已被 `.gitignore` 忽略，不会提交）
+- Alias：`aprsmini`
+- 口令：`keystore\storepass.txt` 的首行（同样不提交）
+
 ```powershell
-$env:APRS_KEYSTORE = 'C:\path\to\your.jks'
-$env:APRS_KEYSTORE_PASSWORD = 'your-store-password'
-$env:APRS_KEY_ALIAS = 'aprsmini'
-$env:APRS_KEY_PASSWORD = 'your-key-password'
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
+
+换机器或换密钥时，仍可用环境变量覆盖默认值：`APRS_KEYSTORE`、`APRS_KEYSTORE_PASSWORD`、`APRS_KEY_ALIAS`、`APRS_KEY_PASSWORD`。若只给 `APRS_KEYSTORE_PASSWORD` 而不给 `APRS_KEY_PASSWORD`，脚本会把同一个口令用于 key。`apksigner` 会用同一密钥签名，因此能覆盖安装同签名的旧版本。
 
 输出：
 
 ```text
-dist/APRS-Mini-2.1.0.apk
+dist/APRS-Mini-2.2.2.apk
 ```
 
 构建脚本会把 `app/src/main/assets` 一起打包，并在非 ASCII 工程路径下自动复制到临时英文目录构建。
 
 ## 测试
 
-- `tools/selftest.ps1`：桌面 JVM 上的 AFSK 调制 → 解调回环，覆盖单包、定向消息、UTF-8 长注释、背靠背两帧、1/4 衰减加噪声、静音不出假包。
-- 需要 JDK 21；当前 6/6 通过。
+- `tools/selftest.ps1`：桌面 JVM 上的 AFSK 调制 → 解调回环，覆盖单包、定向消息、UTF-8 长注释、背靠背两帧、1/4 衰减加噪声、穷举窗口解码、静音不出假包。
+- 需要 JDK 21；当前 7/7 通过。
 - 真机验证过：持久 APRS-IS 会话、iGate 上传、记录迁移和分页。
 
 ```powershell
@@ -453,4 +501,4 @@ powershell -ExecutionPolicy Bypass -File tools\selftest.ps1
 - 由 **DeepSeek Harness** 编写，功能经人工测试。
 - 开源协议：**GPL-3.0**。
 - “法规与使用规范”提供可点击的合法呼号、无线电管理、APRS-IS 使用规范摘要。
-- 完整更新记录见 [CHANGELOG-2.1.0.md](CHANGELOG-2.1.0.md) 和 [CHANGELOG-2.0.0.md](CHANGELOG-2.0.0.md)。
+- 完整更新记录见 [CHANGELOG-2.2.2.md](CHANGELOG-2.2.2.md)、[CHANGELOG-2.2.1.md](CHANGELOG-2.2.1.md)、[CHANGELOG-2.2.0.md](CHANGELOG-2.2.0.md)、[CHANGELOG-2.1.0.md](CHANGELOG-2.1.0.md) 和 [CHANGELOG-2.0.0.md](CHANGELOG-2.0.0.md)。
