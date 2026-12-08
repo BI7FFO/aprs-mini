@@ -1948,7 +1948,7 @@ public class MainActivity extends Activity
         try {
             name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            name = "2.2.2";
+            name = "2.2.3";
         }
         tvVersion.setText("APRS 迷你信标 " + name + " · APRS Mini");
     }
