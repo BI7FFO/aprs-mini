@@ -54,7 +54,7 @@ final class IgateLists {
     private static String header(String title, String what) {
         return "# APRS iGate " + title + "\n"
                 + "# " + what + "\n"
-                + "# 一行一个呼号，可写 BG4MXH 或 BG4MXH-5；空行忽略。\n"
+                + "# 一行一个呼号，可写 BI7FFO 或 BI7FFO-5；空行忽略。\n"
                 + "# 以 # 或 ; 开头的行是注释。\n"
                 + "# 白名单为空时不会转发任何消息；黑名单为空时不做排除。\n";
     }

@@ -343,7 +343,7 @@ IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据
 
 #### 配置规则
 
-- 呼号写 `BG4MXH` 表示接受该呼号所有 SSID；写 `BG4MXH-7` 只接受该设备。
+- 呼号写 `BI7FFO` 表示接受该呼号所有 SSID；写 `BI7FFO-7` 只接受该设备。
 - 上线码 / 下线码只允许可打印 ASCII，最多 67 字符。
 - 两码相同会提示，但优先按下线码处理；少于 6 位会提示码长太短、可能不安全。
 - 不合法或留空时显示黄色无效提示，上下线码不会工作。
@@ -395,7 +395,7 @@ IGATECALL>APRS,GATEPATH:}FROMCALL>TOCALL,TCPIP,IGATECALL*:原始数据
 - 黑白名单位于 `Documents/aprs-mini/黑白名单/`：
   - `白名单.txt`：只有列表内发信台的消息允许转发
   - `黑名单.txt`：列表内发信台的消息不转发
-  - 一行一个呼号，`BG4MXH` 或 `BG4MXH-5` 均可；`#` / `;` 开头为注释
+  - 一行一个呼号，`BI7FFO` 或 `BI7FFO-5` 均可；`#` / `;` 开头为注释
   - 两个开关只能启用一个，都不启用则不过滤
 - APRS-IS→RF 会附带发信台最近一次的 RF 位置；其他 iGate 已通过第三方包转发的消息会按去重表跳过。
 - RF→APRS-IS 的第三方 `}` 包会去掉 RF 头和 `}` 后上传内层；内层含 TCPIP/TCPXX 的包不转发。
