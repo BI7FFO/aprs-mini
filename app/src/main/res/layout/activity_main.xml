@@ -3112,7 +3112,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="APRS 迷你信标 2.2.3 · APRS Mini"
+                        android:text="APRS 迷你信标 2.2.5 · APRS Mini"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 

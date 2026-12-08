@@ -104,6 +104,12 @@ public final class BeaconSender {
         public String courseText;
         public boolean courseManual;
         public double manualCourse;
+        /**
+         * True when the shared altitude/motion toggle has put both speed and
+         * course in manual mode. This decides whether a location is needed at
+         * all; the per-field flags above only decide what value to send.
+         */
+        public boolean motionManual;
         public boolean onlineAltitude;
         public boolean sendAltitude;
         public boolean sendMotion;
@@ -155,6 +161,7 @@ public final class BeaconSender {
             c.courseText = Prefs.courseText(p).trim();
             c.courseManual = Prefs.courseManual(p) && !c.courseText.isEmpty();
             c.manualCourse = parseDoubleOrNaN(c.courseText);
+            c.motionManual = Prefs.speedManual(p) && Prefs.courseManual(p);
             c.onlineAltitude = Prefs.onlineAltitude(p);
             c.sendAltitude = Prefs.sendAltitude(p);
             c.sendMotion = Prefs.sendMotion(p) && !Prefs.igateBeaconMode(p);
@@ -405,8 +412,7 @@ public final class BeaconSender {
         LocationHelper.Fix fix = null;
         String locationError = "未取得新定位";
         boolean needAltitude = cfg.sendAltitude && !cfg.altManual;
-        boolean needMotion = cfg.sendMotion
-                && (!cfg.speedManual || !cfg.courseManual);
+        boolean needMotion = cfg.sendMotion && !cfg.motionManual;
         if (Prefs.alwaysLocation(p)) {
             fix = LocationHelper.freshLiveFix(15000L);
         }

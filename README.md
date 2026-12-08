@@ -1,4 +1,4 @@
-# APRS 迷你信标 2.2.3（APRS Mini）
+# APRS 迷你信标 2.2.5（APRS Mini）
 
 一个面向 Android 的轻量 APRS-IS 位置信标、定向消息和 iGate 工具。纯原生 Java，无 AndroidX、无第三方 UI 库、无地图；后台只运行定时 / 音频前台服务。
 
@@ -8,8 +8,8 @@
 
 | 项目 | 值 |
 |---|---|
-| 版本 | **2.2.3**（versionCode 8） |
-| 安装包 | `dist/APRS-Mini-2.2.3.apk` |
+| 版本 | **2.2.5**（versionCode 10） |
+| 安装包 | `dist/APRS-Mini-2.2.5.apk` |
 | 包名 | `com.dsh.aprsmini` |
 | 默认 TOCALL | `RSMINI` |
 | 默认服务器 | `rotate.aprs2.net:14580` |
@@ -69,7 +69,7 @@
 从 [GitHub Releases](https://github.com/Liuli-Lumine/aprs-mini/releases) 下载 APK，或使用本地构建产物：
 
 ```powershell
-adb install -r --no-incremental dist\APRS-Mini-2.2.3.apk
+adb install -r --no-incremental dist\APRS-Mini-2.2.5.apk
 ```
 
 覆盖安装要求签名一致（同一把 keystore）。从不同签名的版本切换时，需要先卸载，数据会丢失。
@@ -166,6 +166,7 @@ Android 14+ 系统海平面高 → 新近 NMEA GGA（MSL） → GPS 高度 → �
 
 - “海拔”和“速度/方向”两个复选框控制是否获取和发送对应数据。
 - 取消后不影响已有手动值。
+- 坐标与“海拔/速度/方向”都切到手动时，发送和定时不会触发定位；“始终定位”和 iGate 除外。
 - iGate 自动信标不带速度和方向。
 - 建议在电台上开启繁忙禁发（BCLO），避免信道忙时发射。
 
@@ -511,7 +512,7 @@ q 构造是 APRS-IS 用来记录“数据包从哪种入口进入网络”的路
 
 ## 相比 2.1.0 的变化
 
-2.1.0 之后陆续补了后台存活、穷举解码、厂商电源页，并把海拔链路整体重做。当前版本 **2.2.3**（versionCode 8），可以直接覆盖安装，数据保留。
+2.1.0 之后陆续补了后台存活、穷举解码、厂商电源页，并把海拔链路整体重做。当前版本 **2.2.5**（versionCode 10），可以直接覆盖安装，数据保留。
 
 ### 后台保活（2.2.0）
 
@@ -556,6 +557,12 @@ q 构造是 APRS-IS 用来记录“数据包从哪种入口进入网络”的路
 - 从设置页返回、界面重建等“焦点恢复”不再把海拔或坐标悄悄切成手动；只有真正修改输入框才会锁定。
 - 清空海拔框会回到自动，与速度、方向保持一致。
 
+### 手动即不定位（2.2.5）
+
+- 判定改为“看模式”而不是“看字段有没有内容”：坐标手动、且海拔/速度/方向都手动时，发送与定时都不再获取定位。
+- 速度或方向框留空时只是让报文省略该项，不会再因此触发一次定位。
+- “始终定位”和 iGate 仍会持续定位，因为那本身就是“要位置”的明确选择。
+
 ### 构建与测试
 
 - 桌面自检从 6 项扩到 **20 项**：AFSK 7 项、EGM96 网格 7 项、高度滤波 6 项。
@@ -589,7 +596,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 输出：
 
 ```text
-dist/APRS-Mini-2.2.3.apk
+dist/APRS-Mini-2.2.5.apk
 ```
 
 构建脚本会把 `app/src/main/assets` 一起打包，并在非 ASCII 工程路径下自动复制到临时英文目录构建。
@@ -630,7 +637,8 @@ powershell -ExecutionPolicy Bypass -File tools\selftest.ps1
 
 ## 更新记录
 
-- [CHANGELOG-2.2.3.md](CHANGELOG-2.2.3.md)（推荐先看这一份）
+- [CHANGELOG-2.2.5.md](CHANGELOG-2.2.5.md)（推荐先看这一份）
+- [CHANGELOG-2.2.3.md](CHANGELOG-2.2.3.md)
 - [CHANGELOG-2.2.2.md](CHANGELOG-2.2.2.md)（含本机海拔链路重做）
 - [CHANGELOG-2.2.1.md](CHANGELOG-2.2.1.md)
 - [CHANGELOG-2.2.0.md](CHANGELOG-2.2.0.md)

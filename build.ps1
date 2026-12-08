@@ -40,9 +40,9 @@ try {
     $Res = Join-Path $Build 'res'
     $ApkUnsigned = Join-Path $Build 'aprs-mini-unsigned.apk'
     $ApkAligned = Join-Path $Build 'aprs-mini-aligned.apk'
-    $ApkFinal = Join-Path $Build 'APRS-Mini-2.2.3.apk'
+    $ApkFinal = Join-Path $Build 'APRS-Mini-2.2.5.apk'
     $Dist = Join-Path $RootReal 'dist'
-    $DistFinal = Join-Path $Dist 'APRS-Mini-2.2.3.apk'
+    $DistFinal = Join-Path $Dist 'APRS-Mini-2.2.5.apk'
 
     foreach ($path in @($BuildTools, $D8Jar, $AndroidJar, $Java, $Javac)) {
         if (-not (Test-Path $path)) { throw "Missing build dependency: $path" }
@@ -83,8 +83,8 @@ try {
         --auto-add-overlay `
         --min-sdk-version 23 `
         --target-sdk-version 34 `
-        --version-code 8 `
-        --version-name '2.2.3'
+        --version-code 10 `
+        --version-name '2.2.5'
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
     $Sources = @(Get-ChildItem (Join-Path $App 'src\main\java') -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })

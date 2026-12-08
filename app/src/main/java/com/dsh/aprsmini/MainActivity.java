@@ -581,12 +581,10 @@ public class MainActivity extends Activity
             etAlt.setText(Prefs.alt(p));
             etSpeed.setText(Prefs.speedText(p));
             etCourse.setText(Prefs.courseText(p));
-            if (Prefs.speedText(p).trim().isEmpty()) {
-                Prefs.putBool(p, Prefs.SPEED_MANUAL, false);
-            }
-            if (Prefs.courseText(p).trim().isEmpty()) {
-                Prefs.putBool(p, Prefs.COURSE_MANUAL, false);
-            }
+            // Manual flags are a user decision, not a function of whether the
+            // field currently has text: a blank manual field simply means "omit
+            // this item", it must not silently fall back to automatic (which
+            // would then trigger a location request on the next send).
             cbSendAlt.setChecked(Prefs.sendAltitude(p));
             cbSendMotion.setChecked(Prefs.sendMotion(p));
             cbAlwaysLocation.setChecked(Prefs.alwaysLocation(p));
@@ -913,7 +911,7 @@ public class MainActivity extends Activity
 
     private void toggleAltitudeMode() {
         boolean anyManual = Prefs.altManual(p)
-                || speedManualEffective() || courseManualEffective();
+                || Prefs.speedManual(p) || Prefs.courseManual(p);
         boolean makeAuto = anyManual;
         Prefs.putBool(p, Prefs.ALT_MANUAL, !makeAuto);
         Prefs.putBool(p, Prefs.SPEED_MANUAL, !makeAuto);
@@ -936,21 +934,13 @@ public class MainActivity extends Activity
         }
     }
 
-    private boolean speedManualEffective() {
-        return Prefs.speedManual(p) && !Prefs.speedText(p).trim().isEmpty();
-    }
-
-    private boolean courseManualEffective() {
-        return Prefs.courseManual(p) && !Prefs.courseText(p).trim().isEmpty();
-    }
-
     private void startLiveMotionIfNeeded() {
         if ((currentPage != PAGE_HOME && currentPage != PAGE_TIMER)
                 || (!cbSendMotion.isChecked() && !cbAlwaysLocation.isChecked())
                 || !LocationHelper.hasAny(this)
                 || !LocationHelper.isLocationEnabled(this)
                 || (!cbAlwaysLocation.isChecked()
-                && speedManualEffective() && courseManualEffective())) {
+                && Prefs.speedManual(p) && Prefs.courseManual(p))) {
             LocationHelper.stopLive();
             CompassHelper.stop();
             return;
@@ -960,7 +950,7 @@ public class MainActivity extends Activity
             if (isFinishing() || isDestroyed()) {
                 return;
             }
-            if (!speedManualEffective() && fix.hasSpeed() && !etSpeed.hasFocus()) {
+            if (!Prefs.speedManual(p) && fix.hasSpeed() && !etSpeed.hasFocus()) {
                 String speed = formatSpeedKmh(fix.speedMps);
                 if (!speed.equals(etSpeed.getText().toString())) {
                     Prefs.put(p, Prefs.SPEED_TEXT, speed);
@@ -969,7 +959,7 @@ public class MainActivity extends Activity
                     });
                 }
             }
-            if (!courseManualEffective() && fix.hasBearing() && !etCourse.hasFocus()) {
+            if (!Prefs.courseManual(p) && fix.hasBearing() && !etCourse.hasFocus()) {
                 String course = formatCourse(fix.bearing);
                 if (!course.equals(etCourse.getText().toString())) {
                     Prefs.put(p, Prefs.COURSE_TEXT, course);
@@ -986,11 +976,13 @@ public class MainActivity extends Activity
         if (refreshingAuto) {
             return;
         }
-        final boolean wantAltitude = cbSendAlt.isChecked();
-        final boolean wantMotion = cbSendMotion.isChecked();
+        final boolean wantAltitude = cbSendAlt.isChecked() && !Prefs.altManual(p);
+        final boolean wantMotion = cbSendMotion.isChecked()
+                && !(Prefs.speedManual(p) && Prefs.courseManual(p));
         boolean needCoords = !Prefs.posManual(p);
         if (!needCoords && !wantAltitude && !wantMotion) {
-            Toast.makeText(this, "对应发送项未勾选，不主动获取数据", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "坐标、海拔、速度/方向均为手动，不主动获取定位",
+                    Toast.LENGTH_SHORT).show();
             return;
         }
         if (BeaconSender.isBusy()) {
@@ -1027,19 +1019,19 @@ public class MainActivity extends Activity
                                 etLat.setText(lat);
                                 changed[0] = true;
                             }
-                            if (wantAltitude && !Prefs.altManual(p) && fix.hasAltitude()) {
+                            if (wantAltitude && fix.hasAltitude()) {
                                 String alt = formatAltitude(fix.altitude);
                                 Prefs.put(p, Prefs.ALT, alt);
                                 etAlt.setText(alt);
                                 changed[0] = true;
                             }
-                            if (wantMotion && !speedManualEffective() && fix.hasSpeed()) {
+                            if (wantMotion && !Prefs.speedManual(p) && fix.hasSpeed()) {
                                 String speed = formatSpeedKmh(fix.speedMps);
                                 Prefs.put(p, Prefs.SPEED_TEXT, speed);
                                 etSpeed.setText(speed);
                                 changed[0] = true;
                             }
-                            if (wantMotion && !courseManualEffective() && fix.hasBearing()) {
+                            if (wantMotion && !Prefs.courseManual(p) && fix.hasBearing()) {
                                 String course = formatCourse(fix.bearing);
                                 Prefs.put(p, Prefs.COURSE_TEXT, course);
                                 etCourse.setText(course);
@@ -1948,7 +1940,7 @@ public class MainActivity extends Activity
         try {
             name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            name = "2.2.3";
+            name = "2.2.5";
         }
         tvVersion.setText("APRS 迷你信标 " + name + " · APRS Mini");
     }
@@ -3305,7 +3297,7 @@ public class MainActivity extends Activity
             setBadge(tvCoordSource, "未定位", R.drawable.bg_badge_gray, R.color.muted);
         }
         boolean altSpeedCourseManual = Prefs.altManual(p)
-                || speedManualEffective() || courseManualEffective();
+                || Prefs.speedManual(p) || Prefs.courseManual(p);
         if (altSpeedCourseManual) {
             setBadge(tvAltMode, "手动", R.drawable.bg_badge_manual, R.color.amber);
         } else {
@@ -3395,12 +3387,9 @@ public class MainActivity extends Activity
         String course = etCourse.getText().toString().trim();
         Prefs.put(p, Prefs.SPEED_TEXT, speed);
         Prefs.put(p, Prefs.COURSE_TEXT, course);
-        if (speed.isEmpty()) {
-            Prefs.putBool(p, Prefs.SPEED_MANUAL, false);
-        }
-        if (course.isEmpty()) {
-            Prefs.putBool(p, Prefs.COURSE_MANUAL, false);
-        }
+        // An empty manual field only means "omit this item from the packet".
+        // Resetting the flag here would turn the whole motion block back to
+        // automatic right before sending, which then triggers a location fix.
         Prefs.put(p, Prefs.DESTINATION,
                 AprsPacket.normalizeDestination(etDest.getText().toString()));
         Prefs.put(p, Prefs.PATH, etPath.getText().toString().trim());
@@ -4723,9 +4712,9 @@ public class MainActivity extends Activity
         boolean needPos = !Prefs.posManual(p)
                 && (Prefs.lonText(p).trim().isEmpty() || Prefs.latText(p).trim().isEmpty());
         boolean needAlt = wantAltitude && !Prefs.altManual(p) && Prefs.alt(p).trim().isEmpty();
-        boolean needSpeed = wantMotion && !speedManualEffective()
+        boolean needSpeed = wantMotion && !Prefs.speedManual(p)
                 && Prefs.speedText(p).trim().isEmpty();
-        boolean needCourse = wantMotion && !courseManualEffective()
+        boolean needCourse = wantMotion && !Prefs.courseManual(p)
                 && Prefs.courseText(p).trim().isEmpty();
         if (!needPos && !needAlt && !needSpeed && !needCourse) {
             return;
@@ -4767,7 +4756,7 @@ public class MainActivity extends Activity
                     });
                     changed = true;
                 }
-                if (wantMotion && !speedManualEffective()
+                if (wantMotion && !Prefs.speedManual(p)
                         && Prefs.speedText(p).trim().isEmpty()
                         && fix.hasSpeed() && !etSpeed.hasFocus()) {
                     String speed = formatSpeedKmh(fix.speedMps);
@@ -4776,7 +4765,7 @@ public class MainActivity extends Activity
                         etSpeed.setText(speed);
                     });
                 }
-                if (wantMotion && !courseManualEffective()
+                if (wantMotion && !Prefs.courseManual(p)
                         && Prefs.courseText(p).trim().isEmpty()
                         && fix.hasBearing() && !etCourse.hasFocus()) {
                     String course = formatCourse(fix.bearing);
