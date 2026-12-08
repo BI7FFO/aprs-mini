@@ -727,16 +727,12 @@ public class MainActivity extends Activity
         etLon.addTextChangedListener(positionWatcher);
         etLat.addTextChangedListener(positionWatcher);
         etLon.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !suppress) {
-                lockPositionFromField();
-            } else if (!hasFocus && !suppress) {
+            if (!hasFocus && !suppress) {
                 savePositionTexts();
             }
         });
         etLat.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !suppress) {
-                lockPositionFromField();
-            } else if (!hasFocus && !suppress) {
+            if (!hasFocus && !suppress) {
                 savePositionTexts();
             }
         });
@@ -750,9 +746,7 @@ public class MainActivity extends Activity
             }
         });
         etAlt.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !suppress) {
-                lockAltitudeFromField();
-            } else if (!hasFocus && !suppress) {
+            if (!hasFocus && !suppress) {
                 saveAltitudeText();
             }
         });
@@ -766,9 +760,7 @@ public class MainActivity extends Activity
             }
         });
         etSpeed.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !suppress) {
-                lockSpeedFromField();
-            } else if (!hasFocus && !suppress) {
+            if (!hasFocus && !suppress) {
                 Prefs.put(p, Prefs.SPEED_TEXT, etSpeed.getText().toString().trim());
             }
         });
@@ -781,9 +773,7 @@ public class MainActivity extends Activity
             }
         });
         etCourse.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !suppress) {
-                lockCourseFromField();
-            } else if (!hasFocus && !suppress) {
+            if (!hasFocus && !suppress) {
                 Prefs.put(p, Prefs.COURSE_TEXT, etCourse.getText().toString().trim());
             }
         });
@@ -3169,8 +3159,11 @@ public class MainActivity extends Activity
         if (suppress) {
             return;
         }
-        Prefs.putBool(p, Prefs.ALT_MANUAL, true);
-        Prefs.put(p, Prefs.ALT, etAlt.getText().toString().trim());
+        String text = etAlt.getText().toString().trim();
+        // An emptied field means "no manual value", not "manual empty value";
+        // otherwise a cleared box would silently pin the badge to manual.
+        Prefs.putBool(p, Prefs.ALT_MANUAL, !text.isEmpty());
+        Prefs.put(p, Prefs.ALT, text);
         updateHomeBadges();
     }
 
