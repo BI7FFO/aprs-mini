@@ -2907,7 +2907,7 @@
                         android:minHeight="44dp"
                         android:paddingStart="0dp"
                         android:paddingEnd="0dp"
-                        android:text="海拔自动校准（全球 EGM96 geoid）"
+                        android:text="GPS 高度是椭球高（减 EGM96 geoid）"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 
@@ -2915,14 +2915,14 @@
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="使用内置全球 EGM96 1° geoid 网格自动修正 GPS 椭球高；勾选后手动 GPS geoid 校准不可用，气压计校准不受影响。NMEA 已是平均海平面高度，不重复修正。" />
+                        android:text="仅当本机 GPS 高度比真实值整体偏高时才勾选：换算只作用于 GPS 源，NMEA 与 Android 14+ 的系统海拔本身就是海平面高。内置 1° EGM96 网格，换算误差约 1 米。" />
 
                     <TextView
                         style="@style/Widget.Label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="GPS 大地水准面校准" />
+                        android:text="已知点校准（可选）" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -2959,7 +2959,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="用当前 GPS 原始高度和已知海拔计算本地偏移，只修正 GPS 源；NMEA 已是平均海平面高度，不会重复修正。" />
+                        android:text="输入当前已知海拔（地形图或水准点）后点校准，把本地偏移存下来；之后所有自动高度都叠加这个偏移，切换椭球换算也不会丢。" />
 
                 </LinearLayout>
 

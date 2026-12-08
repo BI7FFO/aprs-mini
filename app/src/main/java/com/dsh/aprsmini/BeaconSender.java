@@ -491,12 +491,9 @@ public final class BeaconSender {
             if (Double.isNaN(altitude) && !cfg.altManual && cfg.onlineAltitude) {
                 Double online = ElevationClient.lookup(packetLat, packetLon);
                 if (online != null) {
-                    altitude = Math.max(0, online);
+                    altitude = online;
                     altitudeSource = "在线";
                 }
-            }
-            if (!cfg.altManual && !Double.isNaN(altitude)) {
-                altitude = Math.max(0, altitude);
             }
         }
 

@@ -93,7 +93,8 @@ public final class Prefs {
     public static final String BARO_KNOWN_ALT = "baro_known_alt";
     public static final String GPS_GEOID_OFFSET = "gps_geoid_offset";
     public static final String GPS_GEOID_KNOWN_ALT = "gps_geoid_known_alt";
-    public static final String AUTO_GEOID = "auto_geoid";
+    /** True when the platform reports GPS altitude as an ellipsoidal height. */
+    public static final String GPS_ELLIPSOID = "gps_ellipsoid";
     public static final String MOTION_LAT = "motion_lat";
     public static final String MOTION_LON = "motion_lon";
     public static final String MOTION_TIME = "motion_time";
@@ -430,8 +431,8 @@ public final class Prefs {
         return igateBeaconMode(p) ? igateComment(p) : comment(p);
     }
 
-    public static boolean autoGeoid(SharedPreferences p) {
-        return p.getBoolean(AUTO_GEOID, false);
+    public static boolean gpsEllipsoid(SharedPreferences p) {
+        return p.getBoolean(GPS_ELLIPSOID, false);
     }
 
     public static boolean igateLegalConfirmed(SharedPreferences p) {

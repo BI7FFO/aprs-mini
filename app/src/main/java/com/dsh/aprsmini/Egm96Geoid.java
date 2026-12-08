@@ -14,12 +14,14 @@ import java.nio.FloatBuffer;
  *
  * <p>The bundled asset is a 1-degree sampling of the NGA/NASA EGM96 15-minute
  * WW15MGH geoid grid. Values are geoid undulations in metres, row-major from
- * latitude -90 to +90 and longitude -180 to +180.</p>
+ * latitude +90 down to -90 and longitude -180 to +180, matching the
+ * GeographicLib PGM convention. Interpolation lives in {@link Egm96Grid} so the
+ * desk self test can verify it without an Android runtime.</p>
  */
 public final class Egm96Geoid {
 
-    public static final int ROWS = 181;
-    public static final int COLS = 361;
+    public static final int ROWS = Egm96Grid.ROWS;
+    public static final int COLS = Egm96Grid.COLS;
 
     private static float[] grid;
     private static boolean loadFailed;
@@ -35,40 +37,7 @@ public final class Egm96Geoid {
         if (values == null) {
             return Double.NaN;
         }
-        double lat = latitude;
-        if (Double.isNaN(lat) || Double.isInfinite(lat)) {
-            return Double.NaN;
-        }
-        lat = Math.max(-90.0, Math.min(90.0, lat));
-        double lon = longitude;
-        if (Double.isNaN(lon) || Double.isInfinite(lon)) {
-            return Double.NaN;
-        }
-        while (lon < -180.0) {
-            lon += 360.0;
-        }
-        while (lon > 180.0) {
-            lon -= 360.0;
-        }
-
-        double y = lat + 90.0;
-        double x = lon + 180.0;
-        int y0 = (int) Math.floor(y);
-        int x0 = (int) Math.floor(x);
-        int y1 = Math.min(ROWS - 1, y0 + 1);
-        int x1 = Math.min(COLS - 1, x0 + 1);
-        y0 = Math.max(0, Math.min(ROWS - 1, y0));
-        x0 = Math.max(0, Math.min(COLS - 1, x0));
-        double fy = y - y0;
-        double fx = x - x0;
-
-        double v00 = values[y0 * COLS + x0];
-        double v01 = values[y0 * COLS + x1];
-        double v10 = values[y1 * COLS + x0];
-        double v11 = values[y1 * COLS + x1];
-        double top = v00 + (v01 - v00) * fx;
-        double bottom = v10 + (v11 - v10) * fx;
-        return top + (bottom - top) * fy;
+        return Egm96Grid.interpolate(values, latitude, longitude);
     }
 
     private static synchronized float[] load(Context context) {

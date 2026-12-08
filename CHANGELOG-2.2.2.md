@@ -24,3 +24,38 @@
 
 - 按 Home 键切后台不受影响（`onTaskRemoved` 只在最近任务被移除时触发）。
 - versionCode 7，versionName 2.2.2；其余功能与 2.2.1 相同，见 `CHANGELOG-2.2.1.md` 与 `CHANGELOG-2.2.0.md`。
+
+## 海拔链路重做（2026-12-08 本机版）
+
+版本号仍保持 2.2.2 / versionCode 7，只替换海拔实现。
+
+### 修复 EGM96 网格方向
+
+- 内置 `egm96_1deg.bin` 按 GeographicLib PGM 约定存储：第 0 行是 +90°，代码却按 −90° 读取，等于拿对跖点的 geoid 值做修正。
+- 实测误差：纽约 +47.7 m、乌鲁木齐 +73.7 m、北京 −24.4 m、香港 −12.8 m，全球最坏 104.7 m。
+- 改为 `row = 90 − lat` 后与 GeographicLib GeoidEval 一致：纽约 −32.74（参考 −32.77）、北京 −9.58（−9.92）、香港 −2.23（−2.18）、乌鲁木齐 −63.60（−64.32）。
+
+### 高度来源与基准
+
+- 优先级改为：Android 14+ `Location.getMslAltitudeMeters()` → 新近 NMEA GGA（MSL）→ `Location.getAltitude()` → 气压计 → 在线高程。
+- Android 14+ 直接用系统海平面高；只有勾选“GPS 高度是椭球高”时才用 EGM96 换算 GPS 源。
+- 原“海拔自动校准（EGM96）”复选框改为上述语义，不再与手动校准互斥。
+
+### 垂直精度与滤波
+
+- 每个高度估算 1σ：API 26+ `getVerticalAccuracyMeters()`、Android 14+ MSL 精度、NMEA GSA 的 VDOP×4、兜底水平精度×2.5。
+- 新增 `AltitudeFilter`（一维卡尔曼）：过程噪声按静止/步行/骑行/车行四档；静止台站 90 秒后 σ≈0.9 m；4σ 野值丢弃，连续 3 个才跟随；180 秒无数据自动重启。
+- 替换原来的 120 m 跳变阈值 + 25%/10% 低通。
+
+### 已知点校准（保留）
+
+- 输入已知海拔后计算本地偏移并持久化，对所有自动高度生效，切换椭球换算不丢；校准后重置滤波器。
+
+### 负海拔
+
+- 去掉三处 `Math.max(0, ·)`，吐鲁番等负海拔不再归零；`/A=` 低于海平面时输出六字符 `-NNNNN`，超范围则省略。
+
+### 自检
+
+- 新增 `tools/Egm96SelfTest.java`（6 个权威点 + 南北半球分离）与 `tools/AltitudeFilterSelfTest.java`（6 项行为）。
+- `tools/selftest.ps1` 现在跑 AFSK 7 + EGM96 7 + 滤波 6 = 20 项，全过。

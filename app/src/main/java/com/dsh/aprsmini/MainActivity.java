@@ -1038,7 +1038,7 @@ public class MainActivity extends Activity
                                 changed[0] = true;
                             }
                             if (wantAltitude && !Prefs.altManual(p) && fix.hasAltitude()) {
-                                String alt = formatAltitude(Math.max(0, fix.altitude));
+                                String alt = formatAltitude(fix.altitude);
                                 Prefs.put(p, Prefs.ALT, alt);
                                 etAlt.setText(alt);
                                 changed[0] = true;
@@ -2979,7 +2979,7 @@ public class MainActivity extends Activity
             etLon.setText(lonDms);
             etLat.setText(latDms);
             if (wantAltitude) {
-                String alt = formatAltitude(Math.max(0, fix.altitude));
+                String alt = formatAltitude(fix.altitude);
                 Prefs.put(p, Prefs.ALT, alt);
                 Prefs.putBool(p, Prefs.ALT_MANUAL, false);
                 etAlt.setText(alt);
@@ -3007,11 +3007,15 @@ public class MainActivity extends Activity
         if (wantAltitude) {
             if (fix.hasAltitude()) {
                 msg.append("，海拔 ")
-                        .append(formatAltitude(Math.max(0, fix.altitude))).append(" m");
+                        .append(formatAltitude(fix.altitude)).append(" m");
                 if (fix.altitudeSource != null) {
-                    msg.append("（").append(fix.altitudeSource).append("）");
+                    msg.append("（").append(fix.altitudeSource);
+                    if (fix.hasAltitudeSigma()) {
+                        msg.append("，").append(fix.altitudeSigmaText()).append(" m");
+                    }
+                    msg.append("）");
                 }
-            } else {
+            } else if (!cbOnlineAlt.isChecked()) {
                 msg.append("，未取得海拔");
             }
         }
@@ -3035,14 +3039,14 @@ public class MainActivity extends Activity
                         return;
                     }
                     if (online != null && !Prefs.altManual(p)) {
-                        String alt = formatAltitude(Math.max(0, online));
+                        String alt = formatAltitude(online);
                         Prefs.put(p, Prefs.ALT, alt);
                         withSuppress(() -> {
                             etAlt.setText(alt);
                         });
-                        tvStatus.setText(finalMsg + "，海拔 " + alt + " m（在线）\n"
+                        tvStatus.setText(finalMsg + "，在线高程 " + alt + " m（地形高程）\n"
                                 + "已按勾选项更新自动字段。");
-                        Toast.makeText(MainActivity.this, "在线海拔：" + alt + " m",
+                        Toast.makeText(MainActivity.this, "在线高程：" + alt + " m",
                                 Toast.LENGTH_LONG).show();
                     } else {
                         tvStatus.setText(finalMsg + "\nGPS/NMEA/在线服务都未取得海拔，可手动填写。");
@@ -3565,9 +3569,6 @@ public class MainActivity extends Activity
         if (etGeoidCalibration == null || btnGeoidCalibrate == null) {
             return;
         }
-        if (cbAutoGeoid != null && cbAutoGeoid.isChecked()) {
-            return;
-        }
         String raw = etGeoidCalibration.getText().toString().trim();
         if (raw.isEmpty()) {
             resetGeoidCalibration();
@@ -3588,7 +3589,7 @@ public class MainActivity extends Activity
         btnGeoidCalibrate.setEnabled(false);
         btnGeoidCalibrate.setAlpha(0.6f);
         btnGeoidCalibrate.setText("校准中");
-        LocationHelper.calibrateGeoid(this, known, new LocationHelper.CalibrationCallback() {
+        LocationHelper.calibrateKnownAltitude(this, known, new LocationHelper.CalibrationCallback() {
             @Override
             public void onCalibrated(double offsetMeters) {
                 if (isFinishing() || isDestroyed()) {
@@ -3598,10 +3599,10 @@ public class MainActivity extends Activity
                 btnGeoidCalibrate.setAlpha(1f);
                 btnGeoidCalibrate.setText("校准");
                 Prefs.put(p, Prefs.GPS_GEOID_KNOWN_ALT, raw);
-                tvGeoidCalibrationHelp.setText("已校准，GPS 高度偏移 "
-                        + formatAltitude(offsetMeters) + " m；NMEA 不重复修正。");
+                tvGeoidCalibrationHelp.setText("已校准，本机高度偏移 "
+                        + formatAltitude(offsetMeters) + " m；之后所有自动高度都按这个偏移修正。");
                 Toast.makeText(MainActivity.this,
-                        "GPS 大地水准面校准完成", Toast.LENGTH_SHORT).show();
+                        "已知点校准完成", Toast.LENGTH_SHORT).show();
             }
 
             @Override
@@ -3643,29 +3644,20 @@ public class MainActivity extends Activity
                 || btnGeoidCalibrate == null || tvGeoidCalibrationHelp == null) {
             return;
         }
-        boolean auto = cbAutoGeoid.isChecked();
-        etGeoidCalibration.setEnabled(!auto);
-        etGeoidCalibration.setAlpha(auto ? 0.4f : 1f);
-        if (auto) {
+        etGeoidCalibration.setEnabled(true);
+        etGeoidCalibration.setAlpha(1f);
+        if (cbAutoGeoid.isChecked()) {
             tvGeoidCalibrationHelp.setText(
-                    "已启用全球 EGM96 geoid 自动校准；手动 GPS geoid 校准已禁用，气压计校准不受影响。");
+                    "已启用椭球高换算：自动高度先减 EGM96 geoid 变成海平面高，再叠加下面的已知点校准。");
         } else {
             tvGeoidCalibrationHelp.setText(
-                    "用当前 GPS 原始高度和已知海拔计算本地偏移，只修正 GPS 源；NMEA 已是平均海平面高度，不会重复修正。");
+                    "输入当前已知海拔（地形图或水准点），把本地偏移存下来；之后所有自动高度都按这个偏移修正。");
         }
         updateGeoidCalibrationButton();
     }
 
     private void updateGeoidCalibrationButton() {
         if (btnGeoidCalibrate == null || etGeoidCalibration == null) {
-            return;
-        }
-        if (cbAutoGeoid != null && cbAutoGeoid.isChecked()) {
-            btnGeoidCalibrate.setEnabled(false);
-            btnGeoidCalibrate.setAlpha(0.4f);
-            btnGeoidCalibrate.setText("校准");
-            btnGeoidCalibrate.setBackgroundResource(R.drawable.bg_light_btn);
-            btnGeoidCalibrate.setTextColor(getColor(R.color.muted));
             return;
         }
         boolean hasText = !etGeoidCalibration.getText().toString().trim().isEmpty();
@@ -3698,15 +3690,16 @@ public class MainActivity extends Activity
     private void resetGeoidCalibration() {
         p.edit().remove(Prefs.GPS_GEOID_OFFSET)
                 .remove(Prefs.GPS_GEOID_KNOWN_ALT).apply();
+        LocationHelper.resetAltitudeFilter();
         if (etGeoidCalibration != null) {
             etGeoidCalibration.setText("");
         }
         updateGeoidCalibrationButton();
         if (tvGeoidCalibrationHelp != null) {
             tvGeoidCalibrationHelp.setText(
-                    "用当前 GPS 原始高度和已知海拔计算本地偏移，只修正 GPS 源；NMEA 已是平均海平面高度，不会重复修正。");
+                    "输入当前已知海拔（地形图或水准点），把本地偏移存下来；之后所有自动高度都按这个偏移修正。");
         }
-        Toast.makeText(this, "已取消 GPS 大地水准面校准", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "已取消已知点校准", Toast.LENGTH_SHORT).show();
     }
 
     private void calibrateBarometerFromField() {
@@ -4772,7 +4765,7 @@ public class MainActivity extends Activity
                 if (wantAltitude && !Prefs.altManual(p)
                         && Prefs.alt(p).trim().isEmpty() && fix.hasAltitude()
                         && !etAlt.hasFocus()) {
-                    String alt = formatAltitude(Math.max(0, fix.altitude));
+                    String alt = formatAltitude(fix.altitude);
                     Prefs.put(p, Prefs.ALT, alt);
                     withSuppress(() -> {
                         etAlt.setText(alt);

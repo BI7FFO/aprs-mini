@@ -265,6 +265,10 @@ public final class AprsPacket {
             return "";
         }
         long feet = Math.round(altitudeMeters * 3.280839895);
+        if (feet < -99999L || feet > 999999L) {
+            return "";
+        }
+        // Below sea level the field stays six characters wide: '-' plus five digits.
         return String.format(Locale.US, "/A=%06d", feet);
     }
 

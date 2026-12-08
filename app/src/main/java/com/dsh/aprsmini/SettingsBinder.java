@@ -500,7 +500,8 @@ final class SettingsBinder {
         });
         cbAutoGeoid.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!host.isSuppressed()) {
-                Prefs.putBool(p, Prefs.AUTO_GEOID, isChecked);
+                Prefs.putBool(p, Prefs.GPS_ELLIPSOID, isChecked);
+                LocationHelper.resetAltitudeFilter();
                 host.updateGeoidCalibrationAvailability();
             }
         });
@@ -563,7 +564,7 @@ final class SettingsBinder {
         cbFuzzy.setChecked(Prefs.fuzzy(p));
         etFuzzyRadius.setText(Prefs.fuzzyRadius(p));
         cbOnlineAlt.setChecked(Prefs.onlineAltitude(p));
-        cbAutoGeoid.setChecked(Prefs.autoGeoid(p));
+        cbAutoGeoid.setChecked(Prefs.gpsEllipsoid(p));
     }
 
     /** Persists the settings page fields. */

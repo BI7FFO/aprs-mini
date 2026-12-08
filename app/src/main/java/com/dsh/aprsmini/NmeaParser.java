@@ -7,6 +7,8 @@ public final class NmeaParser {
         public double altitudeMeters = Double.NaN;
         public double speedKnots = Double.NaN;
         public double courseDegrees = Double.NaN;
+        /** Vertical dilution of precision from GSA, NaN when not reported. */
+        public double verticalDop = Double.NaN;
         public long updatedAt = 0L;
     }
 
@@ -63,6 +65,14 @@ public final class NmeaParser {
                     out.speedKnots = knots;
                     changed = true;
                 }
+            } else if (type.endsWith("GSA") && f.length > 17) {
+                // $--GSA,mode,fixType,sv...*cs, then PDOP, HDOP, VDOP.
+                int fixType = parseInt(f[2], 0);
+                double vdop = parseDouble(f[17]);
+                if (fixType >= 2 && !Double.isNaN(vdop) && vdop > 0) {
+                    out.verticalDop = vdop;
+                    changed = true;
+                }
             }
         } catch (RuntimeException ignored) {
             return false;
@@ -84,6 +94,18 @@ public final class NmeaParser {
 
     public static double metersPerSecondToKmh(double mps) {
         return mps * 3.6;
+    }
+
+    /**
+     * Converts a vertical DOP into a one-sigma vertical accuracy in metres.
+     * The user equivalent range error is around 4 m for a consumer receiver,
+     * which is a rough but honest order of magnitude.
+     */
+    public static double verticalSigmaMeters(double verticalDop) {
+        if (Double.isNaN(verticalDop) || Double.isInfinite(verticalDop) || verticalDop <= 0) {
+            return Double.NaN;
+        }
+        return Math.max(2.0, Math.min(50.0, verticalDop * 4.0));
     }
 
     private static double parseDouble(String value) {

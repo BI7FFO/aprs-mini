@@ -137,6 +137,20 @@ try {
     & (Join-Path $BuildTools 'apksigner.bat') verify --verbose $ApkFinal
     if ($LASTEXITCODE -ne 0) { throw 'apksigner verify failed' }
 
+    # Every build must carry the canonical release certificate, otherwise future
+    # updates cannot be installed over the existing app. Override only on purpose:
+    #   $env:APRS_EXPECTED_CERT_SHA256 = '<new fingerprint>'
+    $ExpectedCert = if ($env:APRS_EXPECTED_CERT_SHA256) {
+        $env:APRS_EXPECTED_CERT_SHA256.ToLowerInvariant() -replace ':', ''
+    } else {
+        'c1f6cc4a60b3a1d1f8fc154596f28da8e4aebd2feea06defc4fa21f0ce5d945c'
+    }
+    $CertText = & (Join-Path $BuildTools 'apksigner.bat') verify --print-certs $ApkFinal 2>&1 | Out-String
+    $CertMatch = [regex]::Match($CertText, 'SHA-256 digest:\s*([0-9a-fA-F]+)')
+    if (-not $CertMatch.Success -or $CertMatch.Groups[1].Value.ToLowerInvariant() -ne $ExpectedCert) {
+        throw "APK certificate mismatch: expected $ExpectedCert, got $($CertMatch.Groups[1].Value)"
+    }
+
     Copy-Item $ApkFinal $DistFinal -Force
     $size = (Get-Item $DistFinal).Length
     Write-Host "APK: $DistFinal ($([math]::Round($size / 1KB)) KB)"
