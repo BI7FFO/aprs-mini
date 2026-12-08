@@ -1514,7 +1514,7 @@ public class MainActivity extends Activity
         } else if (target.isEmpty()) {
             general = "控制呼号为空：该遥毙消息无效，上线码/下线码不会工作。";
         } else if (!AprsPacket.isValidAddressee(target)) {
-            general = "控制呼号格式无效：请填 BI7FFO 或 BI7FFO-7，"
+            general = "控制呼号格式无效：请填 BG4MXH 或 BG4MXH-7，"
                     + "该遥毙消息不会工作。";
         }
         if (general == null) {
@@ -4065,7 +4065,7 @@ public class MainActivity extends Activity
         String ssid = currentSsidText();
         String source = AprsPacket.isValidSource(callsign, ssid)
                 ? AprsPacket.source(callsign, ssid)
-                : "BI7FFO-5";
+                : "BG4MXH-5";
         String app = Prefs.DEF_DESTINATION;
         tvPathExamples.setText(source + ">" + app + ",TCPIP*,qAC,T2PANAMA\n"
                 + source + ">" + app + ",TCPIP*,qAC,T2FUKUOKA\n"

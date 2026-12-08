@@ -1380,7 +1380,7 @@
                         android:layout_height="48dp"
                         android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
-                        android:hint="例如 BI7FFO"
+                        android:hint="例如 BG4MXH"
                         android:importantForAutofill="no"
                         android:inputType="textCapCharacters"
                         android:maxLength="7"
@@ -2614,7 +2614,7 @@
                         style="@style/Widget.Helper"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="只接受指定呼号/SSID 发来的指定消息；呼号写 BI7FFO 表示该呼号所有 SSID，写 BI7FFO-7 表示仅该设备。消息仅允许 ASCII，最多 67 字符。" />
+                        android:text="只接受指定呼号/SSID 发来的指定消息；呼号写 BG4MXH 表示该呼号所有 SSID，写 BG4MXH-7 表示仅该设备。消息仅允许 ASCII，最多 67 字符。" />
 
                     <TextView
                         style="@style/Widget.Label"
@@ -2630,7 +2630,7 @@
                         android:layout_height="44dp"
                         android:layout_marginTop="5dp"
                         android:digits="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"
-                        android:hint="例如 BI7FFO 或 BI7FFO-7"
+                        android:hint="例如 BG4MXH 或 BG4MXH-7"
                         android:importantForAutofill="no"
                         android:inputType="textCapCharacters"
                         android:maxLength="10"
