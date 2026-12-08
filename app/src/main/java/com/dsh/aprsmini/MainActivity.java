@@ -1514,7 +1514,7 @@ public class MainActivity extends Activity
         } else if (target.isEmpty()) {
             general = "控制呼号为空：该遥毙消息无效，上线码/下线码不会工作。";
         } else if (!AprsPacket.isValidAddressee(target)) {
-            general = "控制呼号格式无效：请填 BG4MXH 或 BG4MXH-7，"
+            general = "控制呼号格式无效：请填写正确呼号（可带 -SSID），"
                     + "该遥毙消息不会工作。";
         }
         if (general == null) {
@@ -4063,13 +4063,16 @@ public class MainActivity extends Activity
         }
         String callsign = AprsPacket.normalizeCallsign(etCallsign.getText().toString());
         String ssid = currentSsidText();
-        String source = AprsPacket.isValidSource(callsign, ssid)
-                ? AprsPacket.source(callsign, ssid)
-                : "BG4MXH-5";
-        String app = Prefs.DEF_DESTINATION;
-        tvPathExamples.setText(source + ">" + app + ",TCPIP*,qAC,T2PANAMA\n"
-                + source + ">" + app + ",TCPIP*,qAC,T2FUKUOKA\n"
-                + source + ">" + app + ",WIDE1-1,WIDE2-1,qAO,IGATE-10");
+        boolean valid = AprsPacket.isValidSource(callsign, ssid);
+        String source = valid ? AprsPacket.source(callsign, ssid) : "呼号-SSID";
+        String header = source + ">" + Prefs.DEF_DESTINATION + ",TCPIP*";
+        if (valid) {
+            tvPathExamples.setText("本机实际发送：" + header
+                    + "\n服务器验证登录后自动追加 q 构造（如 qAC,服务器呼号），路径栏不需要手写 q。");
+        } else {
+            tvPathExamples.setText("填写有效呼号后这里显示实际发送头：" + header
+                    + "\n服务器会自动追加 q 构造，路径栏不需要手写 q。");
+        }
     }
 
     @Override
@@ -4149,16 +4152,15 @@ public class MainActivity extends Activity
 
     private void showHeaderExamples() {
         String text = "目标呼号（TOCALL）和路径是两段信息，TOCALL 最多 6 位，源呼号来自设置：\n\n"
-                + "你的呼号-5>RSMINI,TCPIP*,qAC,T2PANAMA\n"
-                + "  目标 RSMINI，路径 TCPIP*,qAC,T2PANAMA\n\n"
-                + "你的呼号-5>RSMINI,WIDE1-1,WIDE2-1,qAO,IGATE-10\n"
-                + "  目标 RSMINI，路径 WIDE1-1,WIDE2-1,qAO,IGATE-10\n\n"
-                + "q 构造是 APRS-IS 的来源标记，通常由服务器追加：\n"
-                + "· qAC：已验证的普通 TCP 客户端（服务器自动加）\n"
-                + "· qAO：只发 / 不通消息网关，或接收型 IGate 从 RF 上传\n"
-                + "· qAR：双向 IGate 从 RF 上传\n\n"
-                + "q 构造大小写敏感，如 qAC、qAO、qAr。普通客户端建议路径只填 TCPIP*，"
-                + "让服务器自动追加正确的 q 构造。";
+                + "普通网络发送（本应用默认）：\n"
+                + "  你的呼号-5>RSMINI,TCPIP*\n"
+                + "  目标 RSMINI，路径 TCPIP*；服务器验证登录后自动追加 q 构造，例如 qAC,服务器呼号。\n\n"
+                + "q 构造不要手填：\n"
+                + "· qAC：已验证的普通 TCP 客户端，服务器自动添加\n"
+                + "· qAO：只发端口，或接收型 IGate 从 RF 上传\n"
+                + "· qAR：双向 IGate 从 RF 上传\n"
+                + "这些标记由服务器或 IGate 添加；写进路径栏可能被服务器改写或丢弃。\n\n"
+                + "WIDE1-1 等是 RF 中继路径，只用于音频发射；iGate 的 GATEPATH 在 iGate 设置里单独配置。";
         new AlertDialog.Builder(this)
                 .setTitle("完整头部示例")
                 .setMessage(text)

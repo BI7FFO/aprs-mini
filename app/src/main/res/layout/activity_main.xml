@@ -2139,7 +2139,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="13dp"
-                        android:text="完整路径示例（同类格式）" />
+                        android:text="路径写法说明" />
 
                     <TextView
                         android:id="@+id/tv_path_examples"

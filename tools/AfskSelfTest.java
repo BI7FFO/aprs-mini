@@ -21,9 +21,9 @@ public class AfskSelfTest {
     private static int failed;
 
     public static void main(String[] args) {
-        roundTrip("单包位置报文", "BG4MXH-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 test");
-        roundTrip("定向消息", "BG4MXH-5>APRS: :BG4ABC   :hello there{12");
-        roundTrip("UTF-8 长注释", "BG4MXH-5>APRS,WIDE1-2:!3113.82N/12128.42E>"
+        roundTrip("单包位置报文", "N0CALL-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 test");
+        roundTrip("定向消息", "N0CALL-5>APRS: :N0CALL-1 :hello there{12");
+        roundTrip("UTF-8 长注释", "N0CALL-5>APRS,WIDE1-2:!3113.82N/12128.42E>"
                 + "中文注释 test 1234567890 中文注释 test 1234567890");
         backToBack();
         attenuated();
@@ -47,8 +47,8 @@ public class AfskSelfTest {
     }
 
     private static void backToBack() {
-        String a = "BG4MXH-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 first";
-        String b = "BG4MXH-5>APRS,WIDE1-1:>status second";
+        String a = "N0CALL-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 first";
+        String b = "N0CALL-5>APRS,WIDE1-1:>status second";
         short[] p1 = Afsk1200.modulate(a, 48000, 100, 40);
         short[] p2 = Afsk1200.modulate(b, 48000, 100, 40);
         short[] both = new short[p1.length + p2.length];
@@ -60,7 +60,7 @@ public class AfskSelfTest {
     }
 
     private static void attenuated() {
-        String tnc2 = "BG4MXH-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 noisy";
+        String tnc2 = "N0CALL-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 noisy";
         short[] pcm = Afsk1200.modulate(tnc2, 48000, 200, 40);
         check("衰减到 1/4 并叠加噪声", decode(pcm, 0.25, 900), tnc2);
     }
@@ -70,7 +70,7 @@ public class AfskSelfTest {
      * ring; this reproduces that window (packet buried in light noise).
      */
     private static void exhaustiveWindow() {
-        String tnc2 = "BG4MXH-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 window";
+        String tnc2 = "N0CALL-5>APRS,WIDE1-1:!3113.82N/12128.42E>088/036/A=000033 window";
         short[] pcm = Afsk1200.modulate(tnc2, 48000, 200, 40);
         short[] window = new short[48000 * 18 / 10];
         Random random = new Random(3);
