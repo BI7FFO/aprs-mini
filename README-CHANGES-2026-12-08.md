@@ -4,7 +4,7 @@
 
 本文档记录 2026-12-08 这一天在本地对 APRS Mini 做的全部修改：目的、实现方式、涉及文件、验证结果和已知限制。阅读对象是想继续维护这套代码的人（也就是作者本人），所以尽量写到“为什么这么写、坑在哪”。
 
-- 基线：`https://github.com/Liuli-Lumine/aprs-mini`，`main`，commit `e70d6464d5b5b0ed33f17194bc6dc1b22f1d2681`（v2.1.0，2026-12-07T14:22:30Z）
+- 基线：`https://github.com/BI7FFO/aprs-mini`，`main`，commit `e70d6464d5b5b0ed33f17194bc6dc1b22f1d2681`（v2.1.0，2026-12-07T14:22:30Z）
 - 包名：`com.dsh.aprsmini`，versionCode 5，versionName 2.2.0，minSdk 23，targetSdk 34
 - 构建产物：`dist/APRS-Mini-2.2.0.apk`（约 494 KB，本地测试密钥签名）
 - 验证设备：OnePlus 7T Pro（HD1910），Android 12 / ColorOS(OOS) 12，Magisk root

@@ -40,9 +40,9 @@ try {
     $Res = Join-Path $Build 'res'
     $ApkUnsigned = Join-Path $Build 'aprs-mini-unsigned.apk'
     $ApkAligned = Join-Path $Build 'aprs-mini-aligned.apk'
-    $ApkFinal = Join-Path $Build 'APRS-Mini-2.2.5.apk'
+    $ApkFinal = Join-Path $Build 'APRS-Mini-2.3.0.apk'
     $Dist = Join-Path $RootReal 'dist'
-    $DistFinal = Join-Path $Dist 'APRS-Mini-2.2.5.apk'
+    $DistFinal = Join-Path $Dist 'APRS-Mini-2.3.0.apk'
 
     foreach ($path in @($BuildTools, $D8Jar, $AndroidJar, $Java, $Javac)) {
         if (-not (Test-Path $path)) { throw "Missing build dependency: $path" }
@@ -83,8 +83,8 @@ try {
         --auto-add-overlay `
         --min-sdk-version 23 `
         --target-sdk-version 34 `
-        --version-code 10 `
-        --version-name '2.2.5'
+        --version-code 11 `
+        --version-name '2.3.0'
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
     $Sources = @(Get-ChildItem (Join-Path $App 'src\main\java') -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
@@ -145,7 +145,14 @@ try {
     } else {
         'c1f6cc4a60b3a1d1f8fc154596f28da8e4aebd2feea06defc4fa21f0ce5d945c'
     }
+    # Windows PowerShell 5.1 turns native stderr into a terminating error while
+    # $ErrorActionPreference is Stop, and apksigner on JDK 24+ warns on stderr
+    # about restricted native methods. Relax the preference for this one call so
+    # the check works on both 5.1 and pwsh 7.
+    $certPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     $CertText = & (Join-Path $BuildTools 'apksigner.bat') verify --print-certs $ApkFinal 2>&1 | Out-String
+    $ErrorActionPreference = $certPreference
     $CertMatch = [regex]::Match($CertText, 'SHA-256 digest:\s*([0-9a-fA-F]+)')
     if (-not $CertMatch.Success -or $CertMatch.Groups[1].Value.ToLowerInvariant() -ne $ExpectedCert) {
         throw "APK certificate mismatch: expected $ExpectedCert, got $($CertMatch.Groups[1].Value)"

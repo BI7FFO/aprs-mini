@@ -139,7 +139,12 @@ public final class BeaconSender {
             c.qAuto = Prefs.qAuto(p);
             c.qConstruct = Prefs.qConstruct(p).trim();
             c.qConstructNormalized = AprsPacket.normalizeQConstruct(c.qConstruct);
-            c.comment = AprsPacket.sanitizeComment(Prefs.beaconComment(p));
+            // The AFRS frequency, tone, offset and range, when configured, are the
+            // first bytes of the comment so that QSY-capable radios can tune
+            // straight to the repeater.
+            c.comment = AprsPacket.commentWithFrequency(Prefs.frequency(p),
+                    Prefs.tone(p), Prefs.toneNarrow(p), Prefs.toneDcs(p), Prefs.toneInvert(p),
+                    Prefs.offset(p), Prefs.range(p), Prefs.beaconComment(p));
             c.lonText = Prefs.lonText(p);
             c.latText = Prefs.latText(p);
             c.posManual = Prefs.posManual(p);

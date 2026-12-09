@@ -238,6 +238,23 @@ public final class AprsIsSession {
         notifyState(false, "网络会话已停止");
     }
 
+    /**
+     * The client string APRS-IS shows in its station list; it follows the real
+     * package version so the server never advertises a stale build.
+     */
+    private String clientVersion() {
+        try {
+            String name = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0).versionName;
+            if (name != null && !name.trim().isEmpty()) {
+                return "APRSMini " + name.trim();
+            }
+        } catch (Exception ignored) {
+            // Fall through: a login must never fail over a missing version.
+        }
+        return "APRSMini 2.3.0";
+    }
+
     private void connect(long token) throws AprsException {
         SharedPreferences p = Prefs.sp(context);
         String call = Prefs.callsign(p).trim();
@@ -269,7 +286,7 @@ public final class AprsIsSession {
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(
                     s.getOutputStream(), StandardCharsets.UTF_8));
             out.write("user " + loginCall + " pass " + passcode
-                    + " vers APRSMini 2.2\r\n");
+                    + " vers " + clientVersion() + "\r\n");
             out.flush();
 
             long deadline = System.currentTimeMillis() + LOGIN_TIMEOUT_MS;

@@ -10,7 +10,8 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Sources = @('Afsk1200.java', 'Ax25Codec.java', 'AprsPacket.java', 'AfskDemod.java',
              'Egm96Grid.java', 'AltitudeFilter.java') |
     ForEach-Object { Join-Path $Pkg $_ }
-$Tests = @('AfskSelfTest.java', 'Egm96SelfTest.java', 'AltitudeFilterSelfTest.java') |
+$Tests = @('AfskSelfTest.java', 'Egm96SelfTest.java', 'AltitudeFilterSelfTest.java',
+           'AfrsSelfTest.java') |
     ForEach-Object { Join-Path $Root ('tools\' + $_) }
 $Grid = Join-Path $Root 'app\src\main\assets\egm96_1deg.bin'
 
@@ -34,6 +35,9 @@ try {
 
     & $Java -cp $Out AltitudeFilterSelfTest
     if ($LASTEXITCODE -ne 0) { throw 'altitude filter self test failed' }
+
+    & $Java -cp $Out AfrsSelfTest
+    if ($LASTEXITCODE -ne 0) { throw 'AFRS self test failed' }
 } finally {
     Remove-Item $Out -Recurse -Force -ErrorAction SilentlyContinue
 }

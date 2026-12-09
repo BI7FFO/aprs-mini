@@ -1,4 +1,4 @@
-repo: https://github.com/Liuli-Lumine/aprs-mini
+repo: https://github.com/BI7FFO/aprs-mini
 branch: main
 commit: e70d6464d5b5b0ed33f17194bc6dc1b22f1d2681
 commit_date: 2026-12-07T14:22:30Z
@@ -36,7 +36,7 @@ local_patches:
 note: build/ and dist/ are local build output.
 
 local_resign (2026-12-08):
-  - merged into Liuli-Lumine/aprs-mini on top of e70d646
+  - merged into BI7FFO/aprs-mini on top of e70d646
   - rebuilt with build.ps1 and signed with keystore/aprsmini.jks (alias aprsmini)
   - dist/APRS-Mini-2.2.2.apk in the zip was signed with _sdk/test.jks and was
     replaced by the local-key build (versionCode 7, versionName 2.2.2)

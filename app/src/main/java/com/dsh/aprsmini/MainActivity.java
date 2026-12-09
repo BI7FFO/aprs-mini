@@ -177,6 +177,14 @@ public class MainActivity extends Activity
     private CheckBox cbQAuto;
     private TextView tvQConstruct;
     private EditText etComment;
+    private EditText etFreq;
+    private EditText etTone;
+    private CheckBox cbToneNarrow;
+    private CheckBox cbToneDcs;
+    private CheckBox cbToneInvert;
+    private EditText etOffset;
+    private EditText etRange;
+    private TextView tvFreqPreview;
     private TextView tvFullHeader;
     private TextView tvCoordSource;
     private TextView tvAltMode;
@@ -427,6 +435,14 @@ public class MainActivity extends Activity
         cbQAuto = findViewById(R.id.cb_q_auto);
         tvQConstruct = findViewById(R.id.tv_q_construct);
         etComment = findViewById(R.id.et_comment);
+        etFreq = findViewById(R.id.et_freq);
+        etTone = findViewById(R.id.et_tone);
+        cbToneNarrow = findViewById(R.id.cb_tone_narrow);
+        cbToneDcs = findViewById(R.id.cb_tone_dcs);
+        cbToneInvert = findViewById(R.id.cb_tone_invert);
+        etOffset = findViewById(R.id.et_offset);
+        etRange = findViewById(R.id.et_range);
+        tvFreqPreview = findViewById(R.id.tv_freq_preview);
         tvFullHeader = findViewById(R.id.tv_full_header);
         tvCoordSource = findViewById(R.id.tv_coord_source);
         tvAltMode = findViewById(R.id.tv_alt_mode);
@@ -595,6 +611,15 @@ public class MainActivity extends Activity
             updateQConstructLabel();
             setQFieldsEnabled(cbQAuto.isChecked());
             etComment.setText(Prefs.comment(p));
+            etFreq.setText(Prefs.frequency(p));
+            etTone.setText(Prefs.tone(p));
+            cbToneNarrow.setChecked(Prefs.toneNarrow(p));
+            cbToneDcs.setChecked(Prefs.toneDcs(p));
+            cbToneInvert.setChecked(Prefs.toneInvert(p));
+            cbToneInvert.setEnabled(cbToneDcs.isChecked());
+            etOffset.setText(Prefs.offset(p));
+            etRange.setText(Prefs.range(p));
+            updateFreqPreview();
             etInterval.setText(Prefs.interval(p));
             cbReduce.setChecked(Prefs.reduce(p));
             etSkipCount.setText(Prefs.skipCount(p));
@@ -870,7 +895,72 @@ public class MainActivity extends Activity
                     Prefs.put(p, Prefs.COMMENT, s.toString());
                 }
                 updateMessageCount();
+                updateFreqPreview();
             }
+        });
+        etFreq.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.FREQUENCY, s.toString());
+                }
+                updateFreqPreview();
+                updateMessageCount();
+            }
+        });
+        etTone.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.TONE, s.toString());
+                }
+                updateFreqPreview();
+                updateMessageCount();
+            }
+        });
+        etOffset.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.OFFSET, s.toString());
+                }
+                updateFreqPreview();
+                updateMessageCount();
+            }
+        });
+        etRange.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!suppress) {
+                    Prefs.put(p, Prefs.RANGE, s.toString());
+                }
+                updateFreqPreview();
+                updateMessageCount();
+            }
+        });
+        cbToneNarrow.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.TONE_NARROW, isChecked);
+            }
+            updateFreqPreview();
+            updateMessageCount();
+        });
+        cbToneDcs.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.TONE_DCS, isChecked);
+            }
+            if (cbToneInvert != null) {
+                cbToneInvert.setEnabled(isChecked);
+            }
+            updateFreqPreview();
+            updateMessageCount();
+        });
+        cbToneInvert.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!suppress) {
+                Prefs.putBool(p, Prefs.TONE_INVERT, isChecked);
+            }
+            updateFreqPreview();
+            updateMessageCount();
         });
 
         btnRelocate.setOnClickListener(v -> {
@@ -1940,7 +2030,7 @@ public class MainActivity extends Activity
         try {
             name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            name = "2.2.5";
+            name = "2.3.0";
         }
         tvVersion.setText("APRS 迷你信标 " + name + " · APRS Mini");
     }
@@ -3344,6 +3434,23 @@ public class MainActivity extends Activity
             if (!etComment.hasFocus()) {
                 etComment.setText(Prefs.comment(p));
             }
+            if (!etFreq.hasFocus()) {
+                etFreq.setText(Prefs.frequency(p));
+            }
+            if (!etTone.hasFocus()) {
+                etTone.setText(Prefs.tone(p));
+            }
+            cbToneNarrow.setChecked(Prefs.toneNarrow(p));
+            cbToneDcs.setChecked(Prefs.toneDcs(p));
+            cbToneInvert.setChecked(Prefs.toneInvert(p));
+            cbToneInvert.setEnabled(cbToneDcs.isChecked());
+            if (!etOffset.hasFocus()) {
+                etOffset.setText(Prefs.offset(p));
+            }
+            if (!etRange.hasFocus()) {
+                etRange.setText(Prefs.range(p));
+            }
+            updateFreqPreview();
         });
         updateHomeBadges();
         refreshCompassOffsetUi();
@@ -3353,9 +3460,79 @@ public class MainActivity extends Activity
     }
 
     private void updateMessageCount() {
-        int bytes = AprsPacket.utf8Length(etComment.getText().toString());
+        String text = AprsPacket.commentWithFrequency(
+                etFreq == null ? "" : etFreq.getText().toString(),
+                etTone == null ? "" : etTone.getText().toString(),
+                cbToneNarrow != null && cbToneNarrow.isChecked(),
+                cbToneDcs != null && cbToneDcs.isChecked(),
+                cbToneInvert != null && cbToneInvert.isChecked(),
+                etOffset == null ? "" : etOffset.getText().toString(),
+                etRange == null ? "" : etRange.getText().toString(),
+                etComment.getText().toString());
+        int bytes = AprsPacket.utf8Length(text);
         tvMsgCount.setText(bytes + " B");
         tvMsgCount.setTextColor(getColor(bytes > 120 ? R.color.red : R.color.muted));
+    }
+
+    /**
+     * Shows the AFRS field that will actually be sent, so a typo is visible
+     * before it goes out. Empty frequency means "no frequency in the packet".
+     */
+    private void updateFreqPreview() {
+        if (etFreq == null || tvFreqPreview == null) {
+            return;
+        }
+        String rawFreq = etFreq.getText().toString().trim();
+        String rawTone = etTone == null ? "" : etTone.getText().toString().trim();
+        boolean narrow = cbToneNarrow != null && cbToneNarrow.isChecked();
+        boolean dcs = cbToneDcs != null && cbToneDcs.isChecked();
+        boolean invert = dcs && cbToneInvert != null && cbToneInvert.isChecked();
+        String rawOffset = etOffset == null ? "" : etOffset.getText().toString().trim();
+        String rawRange = etRange == null ? "" : etRange.getText().toString().trim();
+        if (rawFreq.isEmpty() && rawTone.isEmpty() && rawOffset.isEmpty() && rawRange.isEmpty()) {
+            tvFreqPreview.setText("不发频率");
+            tvFreqPreview.setTextColor(getColor(R.color.muted));
+            return;
+        }
+        if (rawFreq.isEmpty()) {
+            tvFreqPreview.setText("没填频率，亚音、频差和覆盖半径都不会发送");
+            tvFreqPreview.setTextColor(getColor(R.color.red));
+            return;
+        }
+        String frequency = AprsPacket.afrsFrequency(rawFreq);
+        if (frequency.isEmpty()) {
+            tvFreqPreview.setText("频率格式不对");
+            tvFreqPreview.setTextColor(getColor(R.color.red));
+            return;
+        }
+        String tone = AprsPacket.afrsToneField(rawTone, narrow, dcs, invert);
+        String offset = AprsPacket.afrsOffset(rawOffset);
+        String range = AprsPacket.afrsRange(rawRange);
+        String field = AprsPacket.afrsField(rawFreq, rawTone, narrow, dcs, invert,
+                rawOffset, rawRange);
+        String problem = "";
+        if (!rawTone.isEmpty() && tone.isEmpty()) {
+            problem = dcs ? "，数字亚音应为 1–999" : "，亚音格式不对";
+        } else if (!rawOffset.isEmpty() && offset.isEmpty()) {
+            problem = "，频差格式不对";
+        } else if (!rawRange.isEmpty() && range.isEmpty()) {
+            problem = "，覆盖半径格式不对";
+        }
+        String converted = offset.isEmpty()
+                ? "" : "（" + AprsPacket.afrsOffsetMegahertz(rawOffset) + " MHz）";
+        String mode = "";
+        if (!tone.isEmpty()) {
+            if (dcs) {
+                mode = invert ? "（数字亚音·反相）" : "（数字亚音）";
+            } else if (narrow) {
+                mode = "（窄带）";
+            }
+        }
+        String warning = invert && !tone.isEmpty()
+                ? "\n反相数字亚音在 AFRS 规范之外，不建议使用" : "";
+        tvFreqPreview.setText((problem.isEmpty() ? "将发送：" : "将发送（省略无效项）：")
+                + field + converted + mode + problem + warning);
+        tvFreqPreview.setTextColor(getColor(problem.isEmpty() ? R.color.green : R.color.red));
     }
 
     private void updateStatusText(String status) {
@@ -3399,6 +3576,13 @@ public class MainActivity extends Activity
         Prefs.putBool(p, Prefs.SEND_MOTION, cbSendMotion.isChecked());
         Prefs.putBool(p, Prefs.ALWAYS_LOCATION, cbAlwaysLocation.isChecked());
         Prefs.put(p, Prefs.COMMENT, etComment.getText().toString());
+        Prefs.put(p, Prefs.FREQUENCY, etFreq.getText().toString().trim());
+        Prefs.put(p, Prefs.TONE, etTone.getText().toString().trim());
+        Prefs.putBool(p, Prefs.TONE_NARROW, cbToneNarrow.isChecked());
+        Prefs.putBool(p, Prefs.TONE_DCS, cbToneDcs.isChecked());
+        Prefs.putBool(p, Prefs.TONE_INVERT, cbToneInvert.isChecked());
+        Prefs.put(p, Prefs.OFFSET, etOffset.getText().toString().trim());
+        Prefs.put(p, Prefs.RANGE, etRange.getText().toString().trim());
     }
 
     private void saveTimerFields() {

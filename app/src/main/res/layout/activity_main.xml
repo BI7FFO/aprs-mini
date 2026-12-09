@@ -596,6 +596,172 @@
                             android:textSize="11sp" />
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="61dp"
+                            android:layout_height="wrap_content"
+                            android:text="中继频率"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <EditText
+                            android:id="@+id/et_freq"
+                            style="@style/Widget.Input"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:hint="如 439.500，留空不发"
+                            android:inputType="numberDecimal"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="61dp"
+                            android:layout_height="wrap_content"
+                            android:text="亚音"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <EditText
+                            android:id="@+id/et_tone"
+                            style="@style/Widget.Input"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:hint="88.5，可留空"
+                            android:inputType="numberDecimal"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="67dp"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <CheckBox
+                            android:id="@+id/cb_tone_narrow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:buttonTint="@color/green"
+                            android:includeFontPadding="false"
+                            android:text="窄带"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <CheckBox
+                            android:id="@+id/cb_tone_dcs"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:buttonTint="@color/green"
+                            android:includeFontPadding="false"
+                            android:text="数字亚音"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <CheckBox
+                            android:id="@+id/cb_tone_invert"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:buttonTint="@color/green"
+                            android:enabled="false"
+                            android:includeFontPadding="false"
+                            android:text="反相"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="61dp"
+                            android:layout_height="wrap_content"
+                            android:text="频差"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <EditText
+                            android:id="@+id/et_offset"
+                            style="@style/Widget.Input"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:hint="+5 / -5（MHz）"
+                            android:inputType="text|textNoSuggestions"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="61dp"
+                            android:layout_height="wrap_content"
+                            android:text="覆盖半径"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <EditText
+                            android:id="@+id/et_range"
+                            style="@style/Widget.Input"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:hint="25（km），25m 为英里"
+                            android:inputType="text|textNoSuggestions"
+                            android:maxLines="1"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_freq_preview"
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="7dp"
+                        android:text="不发频率"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        style="@style/Widget.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="按 AFRS 规范写在附加消息最前面：频率固定 10 字节（如 439.500MHz），亚音三位不带小数（T088），勾“窄带”变成小写 t088；频差按 10 kHz 步进写成 +500 / -500（±5 MHz）；覆盖半径写成 R25k / R25m。支持 QSY 的电台可直接调频。1 GHz 以上按频段字母：1.2G → A96.000MHz，2.4G → C00.000MHz，5.8G → G00.000MHz。留空则不写。" />
+
                     <EditText
                         android:id="@+id/et_comment"
                         style="@style/Widget.Input"
@@ -3112,7 +3278,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="APRS 迷你信标 2.2.5 · APRS Mini"
+                        android:text="APRS 迷你信标 2.3.0 · APRS Mini"
                         android:textColor="@color/ink"
                         android:textSize="14sp" />
 

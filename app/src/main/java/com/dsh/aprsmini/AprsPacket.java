@@ -215,6 +215,427 @@ public final class AprsPacket {
         return out.toString().trim();
     }
 
+    /** Unit written with a number, so "600 kHz" and "0.6 MHz" mean the same. */
+    private static final int UNIT_NONE = 0;
+    private static final int UNIT_MHZ = 1;
+    private static final int UNIT_KHZ = 2;
+    private static final int UNIT_HZ = 3;
+
+    /** A parsed number plus the unit, and whether it was written with a decimal. */
+    private static final class Quantity {
+        final double value;
+        final int unit;
+        final boolean decimal;
+
+        Quantity(double value, int unit, boolean decimal) {
+            this.value = value;
+            this.unit = unit;
+            this.decimal = decimal;
+        }
+    }
+
+    /**
+     * AFRS band letters for frequencies at or above 1 GHz, where the plain
+     * FFF.FFFMHz form runs out of digits. Each letter stands for a 100 MHz block
+     * starting at the base: A96.000MHz is 1296 MHz, J68.000MHz is 10368 MHz.
+     */
+    private static final char[] AFRS_LETTERS = {
+            'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'
+    };
+    private static final double[] AFRS_BASES = {
+            1200d, 2300d, 2400d, 3400d, 5600d, 5700d, 5800d,
+            10100d, 10200d, 10300d, 10400d, 10500d, 24000d, 24100d, 24200d
+    };
+
+    /**
+     * Build the AFRS 10-byte frequency field that belongs at the very start of a
+     * position comment (see http://aprs.org/info/freqspec.txt), or "" when the
+     * text is not a usable voice frequency.
+     *
+     * <p>"439.5", "439.500", "439.500MHz", "439,5", "439.5兆" and "439500" (typed
+     * in kHz) all become "439.500MHz": three decimals, exactly 10 bytes, "MHz"
+     * with the case the spec requires on transmit. Values the FFF.FFFMHz form
+     * cannot hold use the band letters, so 1296 MHz becomes "A96.000MHz".</p>
+     */
+    public static String afrsFrequency(String raw) {
+        Quantity quantity = parseQuantity(raw);
+        if (quantity == null) {
+            return "";
+        }
+        double mhz = quantity.value;
+        if (quantity.unit == UNIT_KHZ) {
+            mhz /= 1000d;
+        } else if (quantity.unit == UNIT_HZ) {
+            mhz /= 1000000d;
+        } else if (quantity.unit == UNIT_NONE && !quantity.decimal && mhz >= 100000d) {
+            // A bare six-digit number is a frequency in kHz, not 439500 MHz.
+            mhz /= 1000d;
+        }
+        if (Double.isNaN(mhz) || mhz <= 0d) {
+            return "";
+        }
+        String field = "";
+        if (mhz < 1000d) {
+            if (mhz < 1d) {
+                return "";
+            }
+            field = String.format(Locale.US, "%07.3f", mhz) + "MHz";
+        } else {
+            for (int i = 0; i < AFRS_BASES.length; i++) {
+                double offset = mhz - AFRS_BASES[i];
+                if (offset >= 0d && offset < 100d) {
+                    field = String.format(Locale.US, "%c%06.3f", AFRS_LETTERS[i], offset) + "MHz";
+                    break;
+                }
+            }
+        }
+        // Anything that does not land on exactly 10 bytes is not AFRS: refuse it
+        // rather than shift every following byte of the comment.
+        return field.length() == 10 ? field : "";
+    }
+
+    /** True when the comment already opens with an AFRS field. */
+    public static boolean commentOpensWithFrequency(String comment) {
+        return comment != null && comment.matches("^[A-O]?\\d{2,3}\\.\\d{2,3}\\s?MHz.*");
+    }
+
+    /**
+     * AFRS CTCSS tone in the Tnnn form: the tenths of a hertz are dropped, so
+     * 88.5 Hz is "T088" and 67.0 Hz is "T067". "88.5", "88.5Hz", "T088", "885"
+     * and "1072" (the tenths form tone charts use) are all accepted; anything
+     * outside 60-260 Hz is not a CTCSS tone. A lower-case "t" means narrow
+     * modulation, which is the spec's only way to say it.
+     */
+    public static String afrsTone(String raw, boolean narrow) {
+        String s = foldAscii(raw).trim();
+        if (s.isEmpty()) {
+            return "";
+        }
+        if (s.charAt(0) == 'T' || s.charAt(0) == 't') {
+            s = s.substring(1).trim();
+        }
+        Quantity quantity = parseQuantity(s);
+        if (quantity == null) {
+            return "";
+        }
+        double hz = quantity.value;
+        if (quantity.unit == UNIT_KHZ) {
+            hz *= 1000d;
+        } else if (quantity.unit == UNIT_MHZ) {
+            hz *= 1000000d;
+        } else if (hz > 260d && hz <= 2600d) {
+            // "885" / "1072" are tenths of a hertz; no real tone is above 260.
+            hz /= 10d;
+        }
+        int whole = (int) Math.floor(hz + 0.0001d);
+        if (whole < 60 || whole > 260) {
+            return "";
+        }
+        return String.format(Locale.US, narrow ? "t%03d" : "T%03d", whole);
+    }
+
+    public static String afrsTone(String raw) {
+        return afrsTone(raw, false);
+    }
+
+    /**
+     * AFRS DCS (digital squelch) code in the Dnnn form: three digits, always
+     * upper case, e.g. "D256". The same input field is used, so the mode is what
+     * decides whether a number is a CTCSS tone or a DCS code.
+     *
+     * <p>Lower case means narrow, same as the tone form. A trailing "I" marks the
+     * inverted polarity, which is how radio codeplugs write it (D023I); AFRS has
+     * no field for that, so it is an explicit extension of this app.</p>
+     */
+    public static String afrsDcs(String raw, boolean narrow, boolean inverted) {
+        String s = foldAscii(raw).trim().toUpperCase(Locale.US);
+        if (s.isEmpty()) {
+            return "";
+        }
+        if (s.startsWith("D")) {
+            s = s.substring(1).trim();
+        }
+        if (!s.matches("\\d{1,3}")) {
+            return "";
+        }
+        int code = Integer.parseInt(s);
+        if (code <= 0) {
+            return "";
+        }
+        String letter = narrow ? "d" : "D";
+        return letter + String.format(Locale.US, "%03d", code) + (inverted ? "I" : "");
+    }
+
+    public static String afrsDcs(String raw) {
+        return afrsDcs(raw, false, false);
+    }
+
+    /** Whichever of the two squelch forms the tone field is currently set to. */
+    public static String afrsToneField(String rawTone, boolean narrow, boolean dcs) {
+        return afrsToneField(rawTone, narrow, dcs, false);
+    }
+
+    public static String afrsToneField(String rawTone, boolean narrow, boolean dcs, boolean inverted) {
+        return dcs ? afrsDcs(rawTone, narrow, inverted) : afrsTone(rawTone, narrow);
+    }
+
+    /**
+     * AFRS range ("R25k", "R07m"): the repeater's nominal coverage, in kilometres
+     * with a "k" suffix or miles with an "m" one. Two digits by definition, and a
+     * bare number is read as kilometres, which is what a Chinese operator means.
+     */
+    public static String afrsRange(String raw) {
+        String s = foldAscii(raw).trim().replace(" ", "").toLowerCase(Locale.US);
+        if (s.isEmpty()) {
+            return "";
+        }
+        char unit = 'k';
+        // Longest suffixes first: "km" must win over its trailing "m".
+        String[] kilometres = {"公里", "千米", "km", "k"};
+        String[] miles = {"英里", "mi", "ml", "m"};
+        for (String suffix : kilometres) {
+            if (s.endsWith(suffix)) {
+                s = s.substring(0, s.length() - suffix.length());
+                break;
+            }
+        }
+        if (!s.matches("\\d{1,2}")) {
+            for (String suffix : miles) {
+                if (s.endsWith(suffix)) {
+                    unit = 'm';
+                    s = s.substring(0, s.length() - suffix.length());
+                    break;
+                }
+            }
+        }
+        if (!s.matches("\\d{1,2}")) {
+            return "";
+        }
+        int value = Integer.parseInt(s);
+        if (value < 1 || value > 99) {
+            return "";
+        }
+        return String.format(Locale.US, "R%02d%c", value, unit);
+    }
+
+    /**
+     * AFRS offset, always four characters: "+500" is +5.000 MHz, "+060" is
+     * +600 kHz and "-000" is forced simplex. The spec counts in 10 kHz steps, so
+     * a bare whole number of 10 or more is read as those steps ("600" = 6 MHz)
+     * while a decimal or a unit is read as written ("0.6", "600k", "-5MHz").
+     */
+    public static String afrsOffset(String raw) {
+        Quantity quantity = parseQuantity(raw);
+        if (quantity == null) {
+            return "";
+        }
+        if (quantity.unit == UNIT_KHZ) {
+            return afrsOffsetMegahertzValue(quantity.value / 1000d);
+        }
+        if (quantity.unit == UNIT_HZ) {
+            return afrsOffsetMegahertzValue(quantity.value / 1000000d);
+        }
+        if (quantity.unit == UNIT_NONE && !quantity.decimal && Math.abs(quantity.value) >= 10d) {
+            return afrsOffsetSteps(Math.round(quantity.value));
+        }
+        return afrsOffsetMegahertzValue(quantity.value);
+    }
+
+    /** The offset in MHz for the UI preview, e.g. "-5.000". */
+    public static String afrsOffsetMegahertz(String raw) {
+        String field = afrsOffset(raw);
+        if (field.isEmpty()) {
+            return "";
+        }
+        int steps = Integer.parseInt(field.substring(1));
+        if (field.charAt(0) == '-') {
+            steps = -steps;
+        }
+        return steps == 0 ? "0.000" : String.format(Locale.US, "%+.3f", steps / 100d);
+    }
+
+    private static String afrsOffsetSteps(long steps) {
+        long magnitude = Math.abs(steps);
+        if (magnitude > 990L) {
+            return "";
+        }
+        if (magnitude == 0L) {
+            return "-000";
+        }
+        return (steps < 0 ? "-" : "+") + String.format(Locale.US, "%03d", magnitude);
+    }
+
+    private static String afrsOffsetMegahertzValue(double mhz) {
+        long steps = Math.round(mhz * 100d);
+        if (Math.abs(steps) > 990L) {
+            return "";
+        }
+        return afrsOffsetSteps(steps);
+    }
+
+    /**
+     * Folds the look-alikes people actually type into ASCII: full-width digits and
+     * punctuation, the minus sign U+2212 and the various dashes, and the
+     * ideographic full stop when it is used as a decimal point.
+     */
+    private static String foldAscii(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c >= '０' && c <= '９') {
+                out.append((char) ('0' + (c - '０')));
+            } else if (c >= 'Ａ' && c <= 'Ｚ') {
+                out.append((char) ('A' + (c - 'Ａ')));
+            } else if (c >= 'ａ' && c <= 'ｚ') {
+                out.append((char) ('a' + (c - 'ａ')));
+            } else if (c == '．' || c == '。') {
+                out.append('.');
+            } else if (c == '，') {
+                out.append(',');
+            } else if (c == '＋') {
+                out.append('+');
+            } else if (c == '－' || c == '−' || c == '–' || c == '—' || c == '﹣') {
+                out.append('-');
+            } else if (c == '　') {
+                out.append(' ');
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    /** Parses "5", "-5", "0.6", "600k", "5MHz", "88.5Hz" into value plus unit. */
+    private static Quantity parseQuantity(String raw) {
+        String s = foldAscii(raw).replace(" ", "").replace("\t", "").trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        String lower = s.toLowerCase(Locale.US);
+        int unit = UNIT_NONE;
+        String suffix = "";
+        if (lower.endsWith("mhz")) {
+            unit = UNIT_MHZ;
+            suffix = "mhz";
+        } else if (lower.endsWith("兆赫")) {
+            unit = UNIT_MHZ;
+            suffix = "兆赫";
+        } else if (lower.endsWith("khz")) {
+            unit = UNIT_KHZ;
+            suffix = "khz";
+        } else if (lower.endsWith("千赫")) {
+            unit = UNIT_KHZ;
+            suffix = "千赫";
+        } else if (lower.endsWith("hz")) {
+            unit = UNIT_HZ;
+            suffix = "hz";
+        } else if (lower.endsWith("兆") || lower.endsWith("m")) {
+            unit = UNIT_MHZ;
+            suffix = lower.substring(lower.length() - 1);
+        } else if (lower.endsWith("千") || lower.endsWith("k")) {
+            unit = UNIT_KHZ;
+            suffix = lower.substring(lower.length() - 1);
+        }
+        if (!suffix.isEmpty()) {
+            s = s.substring(0, s.length() - suffix.length());
+        }
+        s = s.trim().replace(',', '.');
+        if (!s.matches("[+-]?\\d{1,7}(\\.\\d{1,4})?")) {
+            return null;
+        }
+        double value;
+        try {
+            value = Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return new Quantity(value, unit, s.indexOf('.') >= 0);
+    }
+
+    /**
+     * The complete AFRS field: the 10-byte frequency, then the optional tone,
+     * offset and nominal range of the second group in the order the spec's
+     * typical entry uses ("FFF.FFFMHz Tnnn +500 RXXm"). Everything after the
+     * frequency is dropped when there is no frequency to attach it to.
+     */
+    public static String afrsField(String rawFrequency, String rawTone, boolean narrowTone,
+                                   boolean dcsTone, boolean invertedTone,
+                                   String rawOffset, String rawRange) {
+        String frequency = afrsFrequency(rawFrequency);
+        if (frequency.isEmpty()) {
+            return "";
+        }
+        String tone = afrsToneField(rawTone, narrowTone, dcsTone, invertedTone);
+        String offset = afrsOffset(rawOffset);
+        String range = afrsRange(rawRange);
+        StringBuilder field = new StringBuilder(frequency);
+        if (!tone.isEmpty()) {
+            field.append(' ').append(tone);
+        }
+        if (!offset.isEmpty()) {
+            field.append(' ').append(offset);
+        }
+        if (!range.isEmpty()) {
+            field.append(' ').append(range);
+        }
+        return field.toString();
+    }
+
+    public static String afrsField(String rawFrequency, String rawTone, boolean narrowTone,
+                                   boolean dcsTone, String rawOffset, String rawRange) {
+        return afrsField(rawFrequency, rawTone, narrowTone, dcsTone, false, rawOffset, rawRange);
+    }
+
+    public static String afrsField(String rawFrequency, String rawTone, boolean narrowTone,
+                                   String rawOffset, String rawRange) {
+        return afrsField(rawFrequency, rawTone, narrowTone, false, false, rawOffset, rawRange);
+    }
+
+    public static String afrsField(String rawFrequency, String rawTone, String rawOffset) {
+        return afrsField(rawFrequency, rawTone, false, false, false, rawOffset, "");
+    }
+
+    /**
+     * Prepend the AFRS field to a comment, leaving the comment untouched when it
+     * already carries one or when no usable frequency was configured.
+     */
+    public static String commentWithFrequency(String rawFrequency, String rawTone, boolean narrowTone,
+                                              boolean dcsTone, boolean invertedTone,
+                                              String rawOffset, String rawRange, String rawComment) {
+        String comment = sanitizeComment(rawComment);
+        if (commentOpensWithFrequency(comment)) {
+            return comment;
+        }
+        String field = afrsField(rawFrequency, rawTone, narrowTone, dcsTone, invertedTone,
+                rawOffset, rawRange);
+        if (field.isEmpty()) {
+            return comment;
+        }
+        return comment.isEmpty() ? field : field + " " + comment;
+    }
+
+    public static String commentWithFrequency(String rawFrequency, String rawTone, boolean narrowTone,
+                                              boolean dcsTone, String rawOffset, String rawRange,
+                                              String rawComment) {
+        return commentWithFrequency(rawFrequency, rawTone, narrowTone, dcsTone, false, rawOffset,
+                rawRange, rawComment);
+    }
+
+    public static String commentWithFrequency(String rawFrequency, String rawTone, boolean narrowTone,
+                                              String rawOffset, String rawRange, String rawComment) {
+        return commentWithFrequency(rawFrequency, rawTone, narrowTone, false, false, rawOffset,
+                rawRange, rawComment);
+    }
+
+    public static String commentWithFrequency(String rawFrequency, String rawTone,
+                                              String rawOffset, String rawComment) {
+        return commentWithFrequency(rawFrequency, rawTone, false, false, false, rawOffset, "",
+                rawComment);
+    }
+
     public static int utf8Length(String s) {
         return s == null ? 0 : s.getBytes(StandardCharsets.UTF_8).length;
     }

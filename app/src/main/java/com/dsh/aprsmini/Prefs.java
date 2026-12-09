@@ -17,6 +17,20 @@ public final class Prefs {
     public static final String Q_AUTO = "q_auto";
     public static final String Q_CONSTRUCT = "q_construct";
     public static final String COMMENT = "comment";
+    /** Voice frequency reported with AFRS at the start of the beacon comment. */
+    public static final String FREQUENCY = "frequency";
+    /** Optional AFRS CTCSS tone (Hz) for that frequency. */
+    public static final String TONE = "tone";
+    /** Lower-case t in the AFRS tone, i.e. narrow modulation. */
+    public static final String TONE_NARROW = "tone_narrow";
+    /** The tone field carries a DCS code (Dnnn) instead of a CTCSS tone. */
+    public static final String TONE_DCS = "tone_dcs";
+    /** Inverted DCS polarity, written as a trailing "I" (extension, not in AFRS). */
+    public static final String TONE_INVERT = "tone_invert";
+    /** Optional AFRS repeater offset for that frequency. */
+    public static final String OFFSET = "offset";
+    /** Optional AFRS nominal coverage radius ("R25k"). */
+    public static final String RANGE = "range";
     public static final String LON_TEXT = "lon_text";
     public static final String LAT_TEXT = "lat_text";
     public static final String COORD = "coord";
@@ -251,6 +265,34 @@ public final class Prefs {
 
     public static String comment(SharedPreferences p) {
         return p.getString(COMMENT, "");
+    }
+
+    public static String frequency(SharedPreferences p) {
+        return p.getString(FREQUENCY, "");
+    }
+
+    public static String tone(SharedPreferences p) {
+        return p.getString(TONE, "");
+    }
+
+    public static String offset(SharedPreferences p) {
+        return p.getString(OFFSET, "");
+    }
+
+    public static boolean toneNarrow(SharedPreferences p) {
+        return p.getBoolean(TONE_NARROW, false);
+    }
+
+    public static boolean toneDcs(SharedPreferences p) {
+        return p.getBoolean(TONE_DCS, false);
+    }
+
+    public static boolean toneInvert(SharedPreferences p) {
+        return p.getBoolean(TONE_INVERT, false);
+    }
+
+    public static String range(SharedPreferences p) {
+        return p.getString(RANGE, "");
     }
 
     public static String lonText(SharedPreferences p) {
